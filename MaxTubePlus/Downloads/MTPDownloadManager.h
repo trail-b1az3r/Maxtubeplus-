@@ -56,6 +56,8 @@ extern NSNotificationName const MTPDownloadsChangedNotification;
 /// Builds a download from the currently playing video's streaming data using
 /// the user's quality/audio preferences. Returns an error message on failure.
 - (nullable NSString *)enqueueFromPlayer:(id)playerViewController;
+/// URL of the lowest-bitrate AAC stream, if `videoID` is the video loaded in the player.
++ (nullable NSURL *)smallestAudioURLFromPlayer:(id)playerViewController videoID:(NSString *)videoID;
 - (void)pause:(MTPDownloadItem *)item;
 - (void)resume:(MTPDownloadItem *)item;
 - (void)cancel:(MTPDownloadItem *)item;

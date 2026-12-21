@@ -39,6 +39,11 @@ REQUIRED_PLIST_KEYS = {
     "UIFileSharingEnabled": True,                  # downloads visible in Files
     "LSSupportsOpeningDocumentsInPlace": True,
 }
+# Added only when YouTube doesn't ship its own text (iOS requires it before
+# videos chosen from Files can be saved to Photos for upload).
+DEFAULT_PLIST_KEYS = {
+    "NSPhotoLibraryAddUsageDescription": "Lets you save videos to Photos, including videos from Files that you want to upload.",
+}
 
 
 def fail(message):
@@ -152,6 +157,10 @@ def cmd_patch_plist(args):
     changed = []
     for key, value in REQUIRED_PLIST_KEYS.items():
         if info.get(key) != value:
+            info[key] = value
+            changed.append(key)
+    for key, value in DEFAULT_PLIST_KEYS.items():
+        if not info.get(key):
             info[key] = value
             changed.append(key)
     with open(args.plist, "wb") as handle:

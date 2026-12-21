@@ -47,6 +47,12 @@ extern NSString *const MTPKeyRestoreSubscriptions;    // BOOL
 extern NSString *const MTPKeyTabOrder;                // NSArray<NSString *>
 extern NSString *const MTPKeyHiddenTabs;              // NSArray<NSString *>
 
+extern NSString *const MTPKeyDescriptionMenu;         // BOOL: "Read description" in video menus
+extern NSString *const MTPKeySongChapters;            // BOOL
+extern NSString *const MTPKeySongsListen;             // BOOL: locate songs without timestamps by sound
+extern NSString *const MTPKeySongsListenCellular;     // BOOL
+extern NSString *const MTPKeyUploadsMenu;             // BOOL
+
 extern NSString *const MTPKeyForceUnverifiedVersion;  // BOOL
 extern NSString *const MTPKeyDebugLogging;            // BOOL
 
@@ -76,6 +82,9 @@ typedef NS_ENUM(NSInteger, MTPModule) {
     MTPModuleSuppression,
     MTPModuleSearch,
     MTPModuleModernUI,
+    MTPModuleDescription,
+    MTPModuleSongs,
+    MTPModuleUploads,
     MTPModuleSettings,
     MTPModuleCount,
 };

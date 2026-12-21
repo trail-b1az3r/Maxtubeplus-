@@ -7,6 +7,8 @@ typedef NS_ENUM(NSInteger, MTPSettingsGroup) {
     MTPSettingsGroupSuppression,
     MTPSettingsGroupSearch,
     MTPSettingsGroupModernUI,
+    MTPSettingsGroupSongs,
+    MTPSettingsGroupUploads,
     MTPSettingsGroupGeneral,
     MTPSettingsGroupAbout,
     MTPSettingsGroupCount,

@@ -8,6 +8,7 @@ NS_ASSUME_NONNULL_BEGIN
 @property (nonatomic, copy, nullable) NSString *channelID;    // when known (player)
 @property (nonatomic, copy, nullable) NSString *channelName;  // from cell text / player
 @property (nonatomic, copy) NSArray<NSString *> *texts;       // visible strings in the cell
+@property (nonatomic) BOOL fromCreateTab;                     // sheet was opened from the Create (+) tab
 @property (nonatomic) BOOL fromPlayer;                        // item is the playing video
 @end
 

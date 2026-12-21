@@ -132,6 +132,15 @@ class IPAToolTests(unittest.TestCase):
         info = plistlib.loads(data)
         self.assertTrue(info["CADisableMinimumFrameDurationOnPhone"])
         self.assertEqual(info["CFBundleIdentifier"], "com.google.ios.youtube")
+        self.assertTrue(info["NSPhotoLibraryAddUsageDescription"])
+
+    def test_patch_plist_keeps_existing_usage_text(self):
+        path = os.path.join(self.dir.name, "Info.plist")
+        with open(path, "wb") as handle:
+            plistlib.dump({"NSPhotoLibraryAddUsageDescription": "YouTube's text"}, handle)
+        self.assertEqual(run("patch-plist", path).returncode, 0)
+        with open(path, "rb") as handle:
+            self.assertEqual(plistlib.load(handle)["NSPhotoLibraryAddUsageDescription"], "YouTube's text")
 
 
 if __name__ == "__main__":
