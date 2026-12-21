@@ -21,6 +21,9 @@ extern void MTPInstallCreatorSuppression(void);
 extern void MTPInstallAdvancedSearch(void);
 extern void MTPInstallModernUI(void);
 extern void MTPInstallBans(void);
+extern void MTPInstallDescription(void);
+extern void MTPInstallSongChapters(void);
+extern void MTPInstallUploads(void);
 
 static const NSInteger kSafeModeAfterCrashes = 2;
 static const NSInteger kDisableEverythingAfterCrashes = 4;
@@ -94,6 +97,7 @@ static void MarkLaunchStable(void) {
         void (*installers[])(void) = {
             MTPInstallContext, MTPInstallSettings, MTPInstallModernUI, MTPInstallDownloads, MTPInstallDeArrow,
             MTPInstallRefreshRate, MTPInstallCreatorSuppression, MTPInstallBans, MTPInstallAdvancedSearch,
+            MTPInstallDescription, MTPInstallSongChapters, MTPInstallUploads,
         };
         for (size_t i = 0; i < sizeof(installers) / sizeof(installers[0]); i++) {
             @try {

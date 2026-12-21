@@ -3,6 +3,9 @@
 // in-app behaviour (that requires a device, see docs/TESTING.md).
 
 #include "../MaxTubePlus/Core/MTPCore.h"
+#include "../MaxTubePlus/Core/MTPSongs.h"
+#include <math.h>
+#include <stdlib.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -293,7 +296,113 @@ static void test_flexible_dates(void) {
     CHECK(mtp_filter_evaluate(&f, &year, now) == MTPFilterRejectUploadWindow);
 }
 
+static size_t parse_songs(const char *description, const char *chapters, MTPSong *out) {
+    memset(out, 0, 16 * sizeof(MTPSong));
+    return mtp_songs_parse(description, chapters, out, 16);
+}
+
+#define KIND(url) mtp_link_kind(url, strlen(url))
+
+static void test_song_links(void) {
+    CHECK(KIND("https://open.spotify.com/track/4PTG3Z6ehGkBFwjybzWkR8?si=x") == MTPLinkSong);
+    CHECK(KIND("https://open.spotify.com/intl-es/track/7G9NI66wRPAuN8d3q5GnvB") == MTPLinkSong);
+    CHECK(KIND("https://open.spotify.com/artist/1ETpo") == MTPLinkMusic);
+    CHECK(KIND("https://music.apple.com/us/album/faded/1196294554?i=1196294581") == MTPLinkSong);
+    CHECK(KIND("https://music.apple.com/us/album/faded/1196294554") == MTPLinkMusic);
+    CHECK(KIND("https://soundcloud.com/artist/song?in=x/y") == MTPLinkSong);
+    CHECK(KIND("https://soundcloud.com/artist") == MTPLinkMusic);
+    CHECK(KIND("https://soundcloud.com/artist/sets/album") == MTPLinkMusic);
+    CHECK(KIND("https://artist.bandcamp.com/track/song") == MTPLinkSong);
+    CHECK(KIND("https://youtu.be/dQw4w9WgXcQ") == MTPLinkMusic);
+    CHECK(KIND("https://www.instagram.com/someone") == MTPLinkOther);
+    CHECK(KIND("https://notopen.spotify.com.evil.example/track/1") == MTPLinkOther);
+}
+
+static void test_songs(void) {
+    MTPSong s[16];
+    // Timestamp and link on one line; plain chapters end a song but are not songs.
+    CHECK(parse_songs("0:00 Intro\n1:05 Alan Walker - Faded https://open.spotify.com/track/abc\n4:30 Talking\n"
+                      "[1:02:03] Tobu – Hope | https://ncs.io/Hope", NULL, s) == 2);
+    CHECK(s[0].start == 65 && s[0].end == 270 && strcmp(s[0].title, "Alan Walker - Faded") == 0);
+    CHECK(strcmp(s[0].url, "https://open.spotify.com/track/abc") == 0);
+    CHECK(s[1].start == 3723 && s[1].end == -1 && strcmp(s[1].title, "Tobu \xE2\x80\x93 Hope") == 0);
+    // Explicit range, link on the next line.
+    CHECK(parse_songs("1:00 - 2:30 Jinsang - Affection\nhttps://soundcloud.com/jinsang/affection", NULL, s) == 1);
+    CHECK(s[0].start == 60 && s[0].end == 150 && s[0].url[0]);
+    // No timestamps: still found, position unknown. A second link is not a second song.
+    CHECK(parse_songs("Song: Lensko - Cetus\nSpotify: https://open.spotify.com/track/x\nApple Music: https://music.apple.com/us/album/c/1?i=2", NULL, s) == 1);
+    CHECK(s[0].start == -1 && strcmp(s[0].title, "Lensko - Cetus") == 0);
+    // A credit line followed by the artist's page.
+    CHECK(parse_songs("Music: Roa - Fresh Time\n/ roamusic\nhttps://open.spotify.com/artist/1ETpo", NULL, s) == 1);
+    CHECK(strcmp(s[0].title, "Roa - Fresh Time") == 0);
+    // Placed by a chapter of the same name.
+    CHECK(parse_songs("Tobu - Hope [NCS Release] https://open.spotify.com/track/x", "0:00 Start\n2:10 Hope\n3:00 End", s) == 1);
+    CHECK(s[0].start == 130 && s[0].end == 180);
+    // Tracklist heading.
+    CHECK(parse_songs("Tracklist:\n0:00 A - One\n3:20 B - Two", NULL, s) == 2);
+    CHECK(s[0].end == 200 && s[1].end == -1);
+    // Not songs.
+    CHECK(parse_songs("0:00 Intro\n0:45 The Big Mistake\nArtlist - https://artlist.io/\nInstagram: https://instagram.com/x\n"
+                      "Listen to our playlist https://open.spotify.com/playlist/1", "0:00 Intro", s) == 0);
+    CHECK(parse_songs("", "", s) == 0);
+    CHECK(mtp_songs_parse(NULL, NULL, s, 16) == 0);
+    CHECK(mtp_songs_parse("Tracklist:\n0:00 A - One\n3:20 B - Two", NULL, s, 1) == 1);
+}
+
+/// A deterministic "song": a new random chord every eighth of a second.
+static void render_song(float *out, size_t count, unsigned seed, float gain) {
+    float phase[4] = {0}, frequency[4] = {0};
+    for (size_t i = 0; i < count; i++) {
+        if (i % 1000 == 0) for (int v = 0; v < 4; v++) {
+            seed = seed * 1103515245u + 12345u;
+            frequency[v] = 200.0f + (float)((seed >> 16) % 3000);
+        }
+        for (int v = 0; v < 4; v++) {
+            phase[v] += 6.2831853f * frequency[v] / MTP_FP_SAMPLE_RATE;
+            if (phase[v] > 6.2831853f) phase[v] -= 6.2831853f;
+            out[i] += gain * sinf(phase[v]);
+        }
+    }
+}
+
+static void test_fingerprints(void) {
+    const size_t rate = MTP_FP_SAMPLE_RATE, videoLength = 120 * rate, clipLength = 30 * rate;
+    float *video = calloc(videoLength, sizeof(float)), *clip = calloc(clipLength, sizeof(float)), *other = calloc(clipLength, sizeof(float));
+    CHECK(video && clip && other);
+    render_song(clip, clipLength, 7, 0.1f);
+    render_song(other, clipLength, 99, 0.1f);
+    render_song(video, videoLength, 1234, 0.1f);                                       // something louder on top
+    for (size_t i = 0; i < 15 * rate; i++) video[50 * rate + 123 + i] += 0.6f * clip[5 * rate + i]; // clip 0:05-0:20 at 0:50
+
+    MTPFingerprinter *fp = mtp_fp_create();
+    size_t count = 0;
+    bool fed = true;
+    for (size_t i = 0; i < videoLength; i += 777) fed = mtp_fp_feed(fp, video + i, videoLength - i < 777 ? videoLength - i : 777) && fed;
+    CHECK(fed);
+    const MTPLandmark *landmarks = mtp_fp_finish(fp, &count);
+    CHECK(count > 1000);
+    MTPSongMatch match = {0};
+    CHECK(mtp_fp_match(clip, clipLength, landmarks, count, &match));
+    CHECK(match.start > 48.5 && match.start < 52 && match.end > 62 && match.end < 66);
+    CHECK(!mtp_fp_match(other, clipLength, landmarks, count, &match));
+    CHECK(!mtp_fp_match(clip, 0, landmarks, count, &match));
+    CHECK(!mtp_fp_match(clip, clipLength, landmarks, 0, &match));
+    mtp_fp_free(fp);
+
+    // Silence has no landmarks.
+    memset(video, 0, videoLength * sizeof(float));
+    fp = mtp_fp_create();
+    CHECK(mtp_fp_feed(fp, video, videoLength));
+    mtp_fp_finish(fp, &count);
+    CHECK(count == 0);
+    mtp_fp_free(fp);
+    free(video); free(clip); free(other);
+}
+
 int main(void) {
+    test_song_links();
+    test_songs();
+    test_fingerprints();
     test_text_matching();
     test_flexible_dates();
     test_protobuf();

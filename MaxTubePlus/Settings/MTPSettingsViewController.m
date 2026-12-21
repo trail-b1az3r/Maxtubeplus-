@@ -12,6 +12,7 @@ extern NSString *MTPRefreshRateStatus(void);
 extern NSString *MTPDeArrowStatus(void);
 extern NSString *MTPAdvancedSearchStatus(void);
 extern NSString *MTPBansStatus(void);
+extern void MTPPresentUploader(void);
 extern BOOL MTPSafeModeActive(void);
 extern void MTPLeaveSafeMode(void);
 
@@ -61,12 +62,12 @@ static NSString *JoinTabs(NSArray<NSString *> *tabs) {
 
 + (NSString *)titleForGroup:(MTPSettingsGroup)group {
     return @[@"Background Downloads", @"DeArrow", @"120Hz Playback", @"Creator Suppression", @"Advanced Search",
-             @"Modern UI Compatibility", @"General Settings", @"About MaxTubePlus"][group];
+             @"Modern UI Compatibility", @"Descriptions & Songs", @"Create & Upload", @"General Settings", @"About MaxTubePlus"][group];
 }
 
 + (NSString *)symbolForGroup:(MTPSettingsGroup)group {
     return @[@"arrow.down.circle", @"textformat", @"speedometer", @"person.crop.circle.badge.minus", @"line.3.horizontal.decrease.circle",
-             @"dock.rectangle", @"gearshape", @"info.circle"][group];
+             @"dock.rectangle", @"music.note.list", @"plus.circle", @"gearshape", @"info.circle"][group];
 }
 
 - (instancetype)initWithGroup:(MTPSettingsGroup)group {
@@ -185,6 +186,28 @@ static NSString *JoinTabs(NSArray<NSString *> *tabs) {
                 Section(@"Controls", nil, controls),
             ];
         }
+        case MTPSettingsGroupSongs:
+            return @[
+                Section(@"Descriptions", @"Adds \"Read description\" to a video's ⋯ menu, so you can read it without opening the video.", @[
+                    Switch(@"Read description", MTPKeyDescriptionMenu),
+                    Info(@"Status", ^{ return [compat statusForModule:MTPModuleDescription]; }),
+                ]),
+                Section(@"Song chapters", @"Finds songs linked in the video description, adds a Songs button next to Chapters and marks each song on the scrub bar in purple. Songs are placed by the timestamps in the description, then by matching chapter names.", @[
+                    Switch(@"Song chapters", MTPKeySongChapters),
+                    Switch(@"Find songs without timestamps by sound", MTPKeySongsListen),
+                    Switch(@"Find by sound on cellular data", MTPKeySongsListenCellular),
+                    Info(@"Status", ^{ return [compat statusForModule:MTPModuleSongs]; }),
+                ]),
+                Section(nil, @"Finding by sound downloads the video's audio (about 20 MB per hour) and compares it on your device with 30-second song previews from Apple. Song names and links are looked up with Apple, Spotify, SoundCloud and YouTube. A song is only found if the part used in the video overlaps its preview.", @[]),
+            ];
+        case MTPSettingsGroupUploads:
+            return @[
+                Section(nil, @"Adds \"Upload video + Short\" to the Create menu. If YouTube opens the camera instead of a menu, touch and hold the + tab. Videos from Files are saved to Photos first, because YouTube's uploader only reads Photos.", @[
+                    Switch(@"Upload video + Short", MTPKeyUploadsMenu),
+                    Action(@"Choose videos to upload", ^(UIViewController *from) { MTPPresentUploader(); }),
+                    Info(@"Status", ^{ return [compat statusForModule:MTPModuleUploads]; }),
+                ]),
+            ];
         case MTPSettingsGroupGeneral: {
             NSMutableArray *sections = [NSMutableArray array];
             if (MTPSafeModeActive()) {

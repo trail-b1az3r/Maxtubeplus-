@@ -207,6 +207,11 @@ static MTPItemContext *ContextFromSourceView(UIView *view) {
         }
     }
 
+    for (UIView *v = view; v; v = v.superview) {
+        id identifier = Send0(Send0(v, @"renderer"), @"pivotIdentifier");
+        if ([identifier isKindOfClass:[NSString class]]) { context.fromCreateTab = [identifier isEqualToString:@"FEuploads"]; break; }
+    }
+
     UIViewController *player = gPlayer;
     if (!context.videoID && player.isViewLoaded && view && [view isDescendantOfView:player.view]) {
         context.fromPlayer = YES;

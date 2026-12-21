@@ -9,6 +9,9 @@
 - **120Hz interface** on ProMotion devices. Video frame rates are left untouched.
 - **Creator suppression:** learns from repeated "Don't recommend channel".
 - **Advanced search:** duration range, minimum likes, upload date and recency filters, sorting, and search of commented videos imported from Takeout.
+- **Read description** from the ⋯ menu of any video thumbnail.
+- **Song chapters:** songs linked in the description get their own list and purple scrub bar markers, even without timestamps (found by sound on your device).
+- **Upload video + Short** from the Create menu, with videos from Photos or Files.
 - **Floating menu compatibility:** YTPlus dock customization and the Subscriptions tab work with YouTube's newer floating menu, without spoofing iOS 17.
 
 Settings live in YouTube › Settings › MaxTubePlus, which also shows live compatibility status.

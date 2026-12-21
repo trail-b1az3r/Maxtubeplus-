@@ -6,7 +6,7 @@ This page separates what has been **verified** from what still **requires a devi
 
 | Check | How | Where |
 |---|---|---|
-| Core logic: version gating, duration/count/age parsing, filter combinations and individual removal, recency/relevance sort, suppression threshold (min 2, decay, auto-off), surfaces where suppression is allowed, DeArrow title formatting, dock arrangement (Subscriptions injection, hiding, ordering, never empty), search `sp` encoding against known YouTube values (`EgIQAQ==`, `CAI=`), protobuf exact-string matching, thumbnail video-ID extraction, retry back-off, format picking | `Tests/run_tests.sh`, 122 checks, built with ASan and UBSan | CI `checks` job and locally |
+| Core logic: version gating, duration/count/age parsing, filter combinations and individual removal, recency/relevance sort, suppression threshold (min 2, decay, auto-off), surfaces where suppression is allowed, DeArrow title formatting, dock arrangement (Subscriptions injection, hiding, ordering, never empty), search `sp` encoding against known YouTube values (`EgIQAQ==`, `CAI=`), protobuf exact-string matching, thumbnail video-ID extraction, retry back-off, format picking, song link and tracklist parsing, audio fingerprint matching | `Tests/run_tests.sh`, 180 checks, built with ASan and UBSan | CI `checks` job and locally |
 | IPA tooling: bundle/version/decryption gate, Info.plist patch (idempotent, keeps binary format), and **failure when a bundled dylib is not loaded** (no silently skipped tweaks) | `Tests/test_ipa_tool.py` with synthetic IPAs and fat/thin Mach-O | CI and locally |
 | Static checks: Logos `%hook/%group`/`%end` balance, every source listed in the Makefile, every module installer defined and called, no signing material or binaries committed, workflow YAML parses | `scripts/static_checks.sh` | CI and locally |
 | The tweak compiles and links with `-Wall -Werror` (arm64, iOS 15 target, iPhoneOS 16.5 SDK) | Theos + L1ghtmann iOS toolchain on Linux (local and CI); Theos + Xcode on macOS (CI) | `maxtubeplus_ci.yml` |
@@ -49,6 +49,24 @@ Also check:
 - **Tags:** `#tag` terms match whole hashtags. "Open hashtag page" opens YouTube's hashtag feed.
 - **Bans:** ban an `@handle`. The handle resolves to a name and channel ID in the list, and their videos, Shorts and posts vanish from Home, Search and Subscriptions. The Shorts player skips them. Their channel page still opens. Unban restores everything.
 - **Flexible dates:** "This week" with *Flexible dates* keeps an 8-day-old video, and the strict setting hides it.
+
+### Read description, song chapters and uploads
+
+These were compiled, but have not been run in YouTube. The hook points on the player bar come from the open-source YTVideoOverlay and iSponsorBlock tweaks.
+
+Checked off-device (2026-12-21): the parser on live descriptions, and the audio matcher on real songs. Seven 8 to 30 second excerpts of Apple previews were mixed 6 to 15 dB below podcast speech in a 10-minute file encoded at 48 kbps AAC. All seven were found and none of the four absent songs matched.
+
+- **Read description:** open ⋯ on a thumbnail on Home, Search and Subscriptions. The sheet shows that video's description, and links open.
+- **Song chapters:**
+  - With timestamps, without timestamps, and with chapters of the same name.
+  - The Songs button sits beside Chapters in portrait and fullscreen, and fades with the controls.
+  - Markers line up with the songs, stay below the scrubber dot, and disappear during ads and live streams.
+  - Turning the setting off removes both.
+  - Without Wi-Fi and with cellular off, the list says it waits for Wi-Fi.
+- **Uploads:**
+  - The action appears in the Create menu. If + opens the camera, touch and hold + opens the page.
+  - A video from Files is saved to Photos and is the newest item in YouTube's uploader.
+  - After the first upload, YouTube's screens close and the second is offered.
 
 ### Settings
 

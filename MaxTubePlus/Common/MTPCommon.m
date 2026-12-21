@@ -34,6 +34,12 @@ NSString *const MTPKeyRestoreSubscriptions = @"modernui.restoreSubscriptions";
 NSString *const MTPKeyTabOrder = @"modernui.tabOrder";
 NSString *const MTPKeyHiddenTabs = @"modernui.hiddenTabs";
 
+NSString *const MTPKeyDescriptionMenu = @"description.menuItem";
+NSString *const MTPKeySongChapters = @"songs.enabled";
+NSString *const MTPKeySongsListen = @"songs.listen";
+NSString *const MTPKeySongsListenCellular = @"songs.listenCellular";
+NSString *const MTPKeyUploadsMenu = @"uploads.enabled";
+
 NSString *const MTPKeyForceUnverifiedVersion = @"general.forceUnverified";
 NSString *const MTPKeyDebugLogging = @"general.debugLogging";
 
@@ -86,6 +92,11 @@ void MTPLog(NSString *format, ...) {
             MTPKeyRestoreSubscriptions: @YES,
             MTPKeyTabOrder: @[],
             MTPKeyHiddenTabs: @[],
+            MTPKeyDescriptionMenu: @YES,
+            MTPKeySongChapters: @YES,
+            MTPKeySongsListen: @YES,
+            MTPKeySongsListenCellular: @NO,
+            MTPKeyUploadsMenu: @YES,
             MTPKeyForceUnverifiedVersion: @NO,
             MTPKeyDebugLogging: @NO,
         }];

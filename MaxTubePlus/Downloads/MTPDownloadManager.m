@@ -187,7 +187,8 @@ static NSDictionary *DescribeFormat(id format) {
     return d;
 }
 
-- (NSString *)enqueueFromPlayer:(id)player {
+/// Raw adaptive formats of the video loaded in `player`, plus its ID.
+static NSArray *AdaptiveFormats(id player, NSString **videoIDOut) {
     id controller = Get(player, @"activeVideo");
     id singleVideo = Get(controller, @"singleVideo") ?: Get(controller, @"videoData");
     NSString *videoID = Get(singleVideo, @"videoId") ?: Get(player, @"contentVideoID");
@@ -197,9 +198,27 @@ static NSDictionary *DescribeFormat(id format) {
     id mlVideo = Get(playbackData, @"video") ?: Get(singleVideo, @"video");
     id streaming = Get(Get(mlVideo, @"streamingData"), @"streamingData");
     if (!streaming) streaming = Get(Get(Get(playbackData, @"playerResponse"), @"playerData"), @"streamingData");
+    if (videoIDOut) *videoIDOut = [videoID isKindOfClass:[NSString class]] ? videoID : nil;
     NSArray *formats = Get(streaming, @"adaptiveFormatsArray");
-    if (![videoID isKindOfClass:[NSString class]] || !mtp_is_video_id(videoID.UTF8String)) return @"No video is playing.";
-    if (![formats isKindOfClass:[NSArray class]] || formats.count == 0) return @"YouTube did not expose streaming formats for this video (live, premium-only or changed API).";
+    return [formats isKindOfClass:[NSArray class]] ? formats : @[];
+}
+
++ (NSURL *)smallestAudioURLFromPlayer:(id)player videoID:(NSString *)videoID {
+    NSString *loaded = nil;
+    NSDictionary *best = nil;
+    for (id format in AdaptiveFormats(player, &loaded)) {
+        NSDictionary *d = DescribeFormat(format);
+        if (![d[@"mime"] hasPrefix:@"audio/mp4"]) continue;
+        if (!best || [d[@"bitrate"] longValue] < [best[@"bitrate"] longValue]) best = d;
+    }
+    return best && [loaded isEqualToString:videoID] ? [NSURL URLWithString:best[@"url"]] : nil;
+}
+
+- (NSString *)enqueueFromPlayer:(id)player {
+    NSString *videoID = nil;
+    NSArray *formats = AdaptiveFormats(player, &videoID);
+    if (!videoID || !mtp_is_video_id(videoID.UTF8String)) return @"No video is playing.";
+    if (formats.count == 0) return @"YouTube did not expose streaming formats for this video (live, premium-only or changed API).";
 
     // AVFoundation can only mux MP4 (H.264 + AAC); WebM/VP9/AV1/Opus are skipped.
     NSMutableArray<NSDictionary *> *videos = [NSMutableArray array], *audios = [NSMutableArray array];
