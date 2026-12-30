@@ -595,6 +595,18 @@ bool mtp_pb_contains_string_field(const uint8_t *bytes, size_t length, const cha
     return pb_field(bytes, length, value, valueLength, false);
 }
 
+unsigned long mtp_settings_group(const unsigned long *types, size_t count, bool inTweaksList) {
+    bool extras = false, tweaks = false, first = false;
+    for (size_t i = 0; types && i < count; i++) {
+        if (types[i] == MTP_GROUP_MAXTUBE_EXTRAS) extras = true;
+        if (types[i] == MTP_GROUP_TWEAKS) tweaks = true;
+        if (types[i] == MTP_GROUP_YOUTUBE_FIRST) first = true;
+    }
+    if (extras) return MTP_GROUP_MAXTUBE_EXTRAS;
+    if (tweaks) return inTweaksList ? 0 : MTP_GROUP_TWEAKS;
+    return first || !types || count == 0 ? MTP_GROUP_YOUTUBE_FIRST : types[0];
+}
+
 MTPUploadCode mtp_upload_code_for_age(long long a) {
     if (a < 0) return MTPUploadAny;
     if (a <= 3600) return MTPUploadHour;

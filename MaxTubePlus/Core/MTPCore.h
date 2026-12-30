@@ -257,6 +257,16 @@ bool mtp_text_contains(const uint8_t *haystack, size_t length, const char *needl
 /// 1 below 9, otherwise 2.
 int mtp_fuzzy_budget(size_t needleLength);
 
+/// Settings groups (four-character type codes) that other tweaks add.
+#define MTP_GROUP_YOUTUBE_FIRST 1u
+#define MTP_GROUP_TWEAKS 0x70737974u         // 'psyt', YouGroupSettings "Tweaks"
+#define MTP_GROUP_MAXTUBE_EXTRAS 0x6d746578u // 'mtex', MaxTubeSections "MaxTube Extras Tweaks"
+
+/// Which of the groups on the settings page MaxTubePlus must add itself to.
+/// `inTweaksList`: its category is in YouGroupSettings' list and stayed there.
+/// Returns 0 when that list already shows it.
+unsigned long mtp_settings_group(const unsigned long *types, size_t count, bool inTweaksList);
+
 /// YouTube search "sp" parameter codes.
 typedef enum { MTPUploadAny = 0, MTPUploadHour = 1, MTPUploadToday = 2, MTPUploadWeek = 3, MTPUploadMonth = 4, MTPUploadYear = 5 } MTPUploadCode;
 typedef enum { MTPDurationAny = 0, MTPDurationShort = 1, MTPDurationLong = 2, MTPDurationMedium = 3 } MTPDurationCode;
