@@ -30,7 +30,7 @@ on:
       expected_yt_version:
         type: string
         required: false
-        default: "21.42.4"
+        default: "21.47.6"
       allow_other_version:
         type: boolean
         required: false
@@ -98,6 +98,10 @@ jobs:
           elif [ "${{ inputs.maxtubeplus_extras }}" = "true" ]; then prefix=MaxTube
           else prefix=YTPlus; fi
           echo "RELEASE_PREFIX=$prefix" >> "$GITHUB_ENV"
+          case "$YT_VERSION" in
+            20.21.6) echo "IOS_COMPATIBILITY= (iOS 15+)" >> "$GITHUB_ENV" ;;
+            21.33.6) echo "IOS_COMPATIBILITY= (iOS 16+)" >> "$GITHUB_ENV" ;;
+          esac
           echo "IPA_NAME=${prefix}_${YT_VERSION}_${{ inputs.tweak_version }}.ipa" >> "$GITHUB_ENV"
 
       - name: Inject tweaks into IPA
@@ -149,6 +153,7 @@ jobs:
           template=.github/RELEASE_TEMPLATE/Release_Notes.md
           [ "${{ inputs.enable_maxtubeplus }}" = "true" ] && template=.github/RELEASE_TEMPLATE/Release_Notes_MaxTubePlus.md
           [ "$YT_VERSION" = "20.21.6" ] && template=.github/RELEASE_TEMPLATE/Release_Notes_YT20.21.6.md
+          [ "$YT_VERSION" = "21.33.6" ] && template=.github/RELEASE_TEMPLATE/Release_Notes_YT21.33.6.md
           sed "s/%yt_version%/$YT_VERSION/g; s/%ytlite_version%/${{ inputs.tweak_version }}/g; s/%release_prefix%/$RELEASE_PREFIX/g" "$template" > release_notes.md
           {
             echo
@@ -162,7 +167,7 @@ jobs:
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release_tag != '' && inputs.release_tag || format('{0}_{1}({2})', inputs.tweak_version, env.YT_VERSION, github.run_number) }}
-          name: ${{ env.RELEASE_PREFIX }} ${{ inputs.tweak_version }} and ${{ env.YT_VERSION }}
+          name: ${{ env.RELEASE_PREFIX }} ${{ inputs.tweak_version }} and ${{ env.YT_VERSION }}${{ env.IOS_COMPATIBILITY }}
           files: |
             ${{ env.IPA_NAME }}
             debs/maxtubeplus.deb

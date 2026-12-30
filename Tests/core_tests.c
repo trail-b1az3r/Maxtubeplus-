@@ -16,16 +16,16 @@ static int checks = 0;
 #define CHECK(cond) do { checks++; if (!(cond)) { failures++; fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
 
 static void test_versions(void) {
-    CHECK(mtp_version_compare("21.42.4", "21.42.4") == 0);
-    CHECK(mtp_version_compare("21.42.4", "21.43") < 0);
+    CHECK(mtp_version_compare("21.47.6", "21.47.6") == 0);
+    CHECK(mtp_version_compare("21.47.6", "21.48") < 0);
     CHECK(mtp_version_compare("21.43", "21.42.10") > 0);
     CHECK(mtp_version_compare("21.42", "21.42.0") == 0);
-    CHECK(mtp_compat_level("21.42.4", "21.42.4", "21.30.0") == MTPCompatVerified);
-    CHECK(mtp_compat_level("21.43.5", "21.42.4", "21.30.0") == MTPCompatSameMajor);
-    CHECK(mtp_compat_level("20.21.6", "21.42.4", "21.30.0") == MTPCompatUnsupported);
-    CHECK(mtp_compat_level("22.01.1", "21.42.4", "21.30.0") == MTPCompatUnsupported);
-    CHECK(mtp_compat_level("", "21.42.4", "21.30.0") == MTPCompatUnknown);
-    CHECK(mtp_compat_level(NULL, "21.42.4", "21.30.0") == MTPCompatUnknown);
+    CHECK(mtp_compat_level("21.47.6", "21.47.6", "21.30.0") == MTPCompatVerified);
+    CHECK(mtp_compat_level("21.51.1", "21.47.6", "21.30.0") == MTPCompatSameMajor);
+    CHECK(mtp_compat_level("20.21.6", "21.47.6", "21.30.0") == MTPCompatUnsupported);
+    CHECK(mtp_compat_level("22.01.1", "21.47.6", "21.30.0") == MTPCompatUnsupported);
+    CHECK(mtp_compat_level("", "21.47.6", "21.30.0") == MTPCompatUnknown);
+    CHECK(mtp_compat_level(NULL, "21.47.6", "21.30.0") == MTPCompatUnknown);
 }
 
 static void test_parsing(void) {
@@ -264,11 +264,24 @@ static void test_text_matching(void) {
     CHECK(mtp_ci_contains_token(b, n, "@appledev", 9));
     CHECK(!mtp_ci_contains_token(b, n, "@apple", 6));       // continues with a word char
     CHECK(mtp_ci_contains_token(b, n, "#iosdev", 7));
-    CHECK(mtp_fuzzy_contains(b, n, "SwiftUi basiks", 14, 2)); // one typo
-    CHECK(mtp_fuzzy_contains(b, n, "swfitui", 7, 1));         // swapped letters = 1 edit
-    CHECK(mtp_fuzzy_contains(b, n, "basisc", 6, 1));
-    CHECK(!mtp_fuzzy_contains(b, n, "swfitui", 7, 0));
-    CHECK(!mtp_fuzzy_contains(b, n, "photoshop", 9, 2));
+    CHECK(mtp_text_contains(b, n, "SwiftUi basiks", 14, 2, false)); // one typo
+    CHECK(mtp_text_contains(b, n, "swfitui", 7, 1, false));         // swapped letters = 1 edit
+    CHECK(mtp_text_contains(b, n, "basisc", 6, 1, false));
+    CHECK(!mtp_text_contains(b, n, "swfitui", 7, 0, false));
+    CHECK(!mtp_text_contains(b, n, "photoshop", 9, 2, false));
+    // Case and spelling are separate: each can be on without the other.
+    CHECK(mtp_text_contains(b, n, "swiftui", 7, 0, false));   // exact spelling, any case
+    CHECK(!mtp_text_contains(b, n, "swiftui", 7, 0, true));   // both strict
+    CHECK(mtp_text_contains(b, n, "SwiftUI", 7, 0, true));
+    CHECK(mtp_text_contains(b, n, "SwfitUI", 7, 1, true));    // match case, typo allowed
+    CHECK(!mtp_text_contains(b, n, "swfitui", 7, 1, true));   // typo allowed, wrong case
+    CHECK(mtp_text_contains(b, n, "wSift", 5, 1, true) && !mtp_text_contains(b, n, "WSIFT", 5, 1, true));
+    // Wrong case is not a typo, also when only one letter differs or could be dropped.
+    CHECK(!mtp_text_contains((const uint8_t *)"Python tips", 11, "python", 6, 1, true));
+    CHECK(!mtp_text_contains((const uint8_t *)"JavaScript tips", 15, "javaScript", 10, 2, true));
+    CHECK(mtp_text_contains((const uint8_t *)"python, Python tips", 19, "Python", 6, 1, true));
+    CHECK(mtp_text_contains((const uint8_t *)"Pyhton tips", 11, "Python", 6, 1, true));
+    CHECK(!mtp_text_contains(b, n, "", 0, 2, true) && !mtp_text_contains(NULL, 0, "a", 1, 0, true));
     CHECK(mtp_fuzzy_budget(3) == 0 && mtp_fuzzy_budget(6) == 1 && mtp_fuzzy_budget(12) == 2);
     const uint8_t pb[] = {0x12, 0x07, 'M', 'r', 'B', 'e', 'a', 's', 't'};
     CHECK(mtp_pb_contains_string_field_ci(pb, sizeof(pb), "mrbeast", 7));

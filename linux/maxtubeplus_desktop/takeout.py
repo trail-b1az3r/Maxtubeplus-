@@ -99,11 +99,11 @@ def import_file(store, path):
 
 
 def search(store, query, sort_recent=True, titles=None):
-    """Case-insensitive (typo-tolerant with loose names) over comment text and
-    known video titles/channels. titles: {video_id: "title\\nchannel"}."""
+    """Searches comment text and known video titles/channels; follows the
+    "Match case" and "Exact spelling" settings. titles: {video_id: "title\\nchannel"}."""
     titles = titles or {}
-    loose = bool(store.get("search.looseNames"))
-    terms = [t for t in (query or "").lower().split() if t]
+    exact, match_case = bool(store.get("search.exactSpelling")), bool(store.get("search.matchCase"))
+    terms = [t for t in (query or "").split() if t]
     matches = []
     for record in store.comments["records"]:
         if not terms:
@@ -112,9 +112,9 @@ def search(store, query, sort_recent=True, titles=None):
         haystack = f"{record['t']}\n{titles.get(record['v'], '')}"
         score = 0
         for term in terms:
-            if not core.contains(haystack, term, loose):
+            if not core.contains(haystack, term, exact, match_case):
                 break
-            score += 3 if core.contains(record["t"], term, loose) else 1
+            score += 3 if core.contains(record["t"], term, exact, match_case) else 1
         else:
             matches.append((score, record))
     if sort_recent or not terms:

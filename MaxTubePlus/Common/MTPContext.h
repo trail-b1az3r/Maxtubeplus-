@@ -3,6 +3,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 /// What MaxTubePlus could learn about the item a menu sheet was opened for.
+/// The video and channel are nil for sheets that are not an item's ⋯ menu.
 @interface MTPItemContext : NSObject
 @property (nonatomic, copy, nullable) NSString *videoID;      // from the cell's thumbnail URL
 @property (nonatomic, copy, nullable) NSString *channelID;    // when known (player)
@@ -36,7 +37,8 @@ typedef void (^MTPSheetDecorator)(id sheetController, MTPItemContext *context);
 /// Helpers for decorators.
 + (nullable NSString *)titleOfSheetAction:(id)action;
 + (void)wrapHandlerOfSheetAction:(id)action before:(void (^)(void))before;
-+ (nullable id)makeSheetActionWithTitle:(NSString *)title iconType:(int)iconType handler:(void (^)(void))handler;
+/// A row that lines up with YouTube's own; `symbol` is an SF Symbol name.
++ (nullable id)makeSheetActionWithTitle:(NSString *)title symbol:(NSString *)symbol handler:(void (^)(void))handler;
 @end
 
 void MTPInstallContext(void);

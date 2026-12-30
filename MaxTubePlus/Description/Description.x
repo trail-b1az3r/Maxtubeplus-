@@ -13,7 +13,7 @@ void MTPInstallDescription(void) {
     [MTPContext addSheetDecorator:^(id sheet, MTPItemContext *context) {
         NSString *videoID = context.videoID;
         if (!videoID || ![MTPPrefs boolForKey:MTPKeyDescriptionMenu] || ![sheet respondsToSelector:@selector(addAction:)]) return;
-        id action = [MTPContext makeSheetActionWithTitle:@"Read description" iconType:0 handler:^{
+        id action = [MTPContext makeSheetActionWithTitle:@"Read description" symbol:@"text.alignleft" handler:^{
             // Let YouTube's menu finish closing before presenting.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                 [MTPDescriptionViewController presentForVideoID:videoID];

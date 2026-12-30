@@ -53,7 +53,8 @@ DEFAULT_SETTINGS = {
     "search.filters": True,
     "search.fetchLikes": True,
     "search.flexibleDates": False,
-    "search.looseNames": False,
+    "search.matchCase": False,
+    "search.exactSpelling": False,
     "search.sortMode": 0,               # 0 relevance, 1 recency
     "downloads.maxHeight": 1080,        # 0 = best
     "downloads.audioOnly": False,

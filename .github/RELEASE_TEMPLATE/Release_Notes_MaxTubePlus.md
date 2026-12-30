@@ -1,5 +1,5 @@
 ## %release_prefix% release info
-- **YT version:** `%yt_version%` (MaxTubePlus target: 21.42.4)
+- **YT version:** `%yt_version%` (MaxTubePlus target: 21.47.6)
 - **YTPlus:** `%ytlite_version%`
 - **iOS 15+** (120Hz requires a ProMotion device)
 

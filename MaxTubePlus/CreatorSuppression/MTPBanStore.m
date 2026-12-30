@@ -173,16 +173,16 @@ static NSString *DecodeEntities(NSString *text) {
     size_t n = bytes.length;
     for (NSData *needle in _ids) if (mtp_ci_contains(b, n, needle.bytes, needle.length)) return YES;
     for (NSData *needle in _handles) if (mtp_ci_contains_token(b, n, needle.bytes, needle.length)) return YES;
-    BOOL loose = [MTPPrefs boolForKey:MTPKeySearchLooseNames];
+    BOOL matchCase = [MTPPrefs boolForKey:MTPKeySearchMatchCase];
     for (NSData *needle in _names) {
-        if (loose ? mtp_pb_contains_string_field_ci(b, n, needle.bytes, needle.length)
-                  : mtp_pb_contains_string_field(b, n, needle.bytes, needle.length)) return YES;
+        if (matchCase ? mtp_pb_contains_string_field(b, n, needle.bytes, needle.length)
+                      : mtp_pb_contains_string_field_ci(b, n, needle.bytes, needle.length)) return YES;
     }
     return NO;
 }
 
 - (BOOL)authorIsBannedWithName:(NSString *)name url:(NSString *)url {
-    BOOL loose = [MTPPrefs boolForKey:MTPKeySearchLooseNames];
+    BOOL matchCase = [MTPPrefs boolForKey:MTPKeySearchMatchCase];
     for (MTPBannedCreator *c in self.creators) {
         if (url.length) {
             NSString *lower = url.lowercaseString;
@@ -190,7 +190,7 @@ static NSString *DecodeEntities(NSString *text) {
             if (c.channelID && [url hasSuffix:c.channelID]) return YES;
         }
         if (name.length && c.name.length) {
-            if (loose ? [name caseInsensitiveCompare:c.name] == NSOrderedSame : [name isEqualToString:c.name]) return YES;
+            if (matchCase ? [name isEqualToString:c.name] : [name caseInsensitiveCompare:c.name] == NSOrderedSame) return YES;
         }
     }
     return NO;

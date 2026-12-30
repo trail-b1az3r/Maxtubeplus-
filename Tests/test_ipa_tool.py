@@ -28,7 +28,7 @@ def macho(dylibs, cryptid=0, fat=False):
     return header.ljust(4096, b"\0") + thin
 
 
-def make_ipa(path, version="21.42.4", bundle="com.google.ios.youtube", dylibs=(), files=(), cryptid=0, fat=False, extra_plist=None):
+def make_ipa(path, version="21.47.6", bundle="com.google.ios.youtube", dylibs=(), files=(), cryptid=0, fat=False, extra_plist=None):
     info = {"CFBundleExecutable": "YouTube", "CFBundleIdentifier": bundle, "CFBundleShortVersionString": version, "CFBundleVersion": version}
     info.update(extra_plist or {})
     with zipfile.ZipFile(path, "w") as archive:
@@ -52,19 +52,19 @@ class IPAToolTests(unittest.TestCase):
 
     def test_inspect_accepts_target(self):
         make_ipa(self.ipa)
-        result = run("inspect", self.ipa, "--expect-version", "21.42.4", "--expect-bundle", "com.google.ios.youtube", "--require-decrypted")
+        result = run("inspect", self.ipa, "--expect-version", "21.47.6", "--expect-bundle", "com.google.ios.youtube", "--require-decrypted")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("21.42.4", result.stdout)
+        self.assertIn("21.47.6", result.stdout)
 
     def test_inspect_rejects_wrong_version(self):
         make_ipa(self.ipa, version="20.21.6")
-        result = run("inspect", self.ipa, "--expect-version", "21.42.4")
+        result = run("inspect", self.ipa, "--expect-version", "21.47.6")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("::error::", result.stdout)
 
     def test_inspect_allows_other_version_with_flag(self):
         make_ipa(self.ipa, version="21.43.5")
-        result = run("inspect", self.ipa, "--expect-version", "21.42.4", "--allow-other-version")
+        result = run("inspect", self.ipa, "--expect-version", "21.47.6", "--allow-other-version")
         self.assertEqual(result.returncode, 0)
         self.assertIn("::warning::", result.stdout)
 

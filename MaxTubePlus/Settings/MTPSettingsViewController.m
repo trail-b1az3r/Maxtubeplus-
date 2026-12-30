@@ -151,7 +151,8 @@ static NSString *JoinTabs(NSArray<NSString *> *tabs) {
                     Action(@"Filters & sorting", ^(UIViewController *from) { [MTPSearchFilterViewController presentFromTop]; }),
                     Action(@"Commented videos search", ^(UIViewController *from) { [from.navigationController pushViewController:[MTPCommentedVideosViewController new] animated:YES]; }),
                     Switch(@"Flexible dates (don't require exact dates)", MTPKeySearchFlexibleDates),
-                    Switch(@"Loose names (don't require exact names)", MTPKeySearchLooseNames),
+                    Switch(@"Match upper/lower case", MTPKeySearchMatchCase),
+                    Switch(@"Exact spelling (no typos)", MTPKeySearchExactSpelling),
                     Action(@"Topics, tags & banned creators", ^(UIViewController *from) { [MTPSearchFilterViewController presentFromTop]; }),
                     Info(@"Banned creators", ^{ return MTPBansStatus(); }),
                     Info(@"Status", ^{ return [NSString stringWithFormat:@"%@\n%@", [compat statusForModule:MTPModuleSearch], MTPAdvancedSearchStatus()]; }),
@@ -369,7 +370,7 @@ static NSString *JoinTabs(NSArray<NSString *> *tabs) {
     cell.textLabel.textColor = hidden ? [UIColor tertiaryLabelColor] : [UIColor labelColor];
     cell.detailTextLabel.text = hidden ? @"Hidden" : identifier;
     cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-    cell.imageView.image = [UIImage systemImageNamed:hidden ? @"eye.slash" : @"eye"];
+    cell.imageView.image = MTPRowIcon(hidden ? @"eye.slash" : @"eye");
     return cell;
 }
 
@@ -425,7 +426,7 @@ static NSString *JoinTabs(NSArray<NSString *> *tabs) {
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.textLabel.text = [MTPSettingsViewController titleForGroup:indexPath.row];
-    cell.imageView.image = [UIImage systemImageNamed:[MTPSettingsViewController symbolForGroup:indexPath.row]];
+    cell.imageView.image = MTPRowIcon([MTPSettingsViewController symbolForGroup:indexPath.row]);
     cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }

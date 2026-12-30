@@ -86,20 +86,20 @@ static void CaptureFirstVideoID(const char *videoID, void *context) {
     [self save];
 }
 
-static BOOL BytesMatchTerm(NSData *bytes, NSString *term, BOOL loose) {
+static BOOL BytesMatchTerm(NSData *bytes, NSString *term, BOOL exactSpelling, BOOL matchCase) {
     NSData *needle = [term dataUsingEncoding:NSUTF8StringEncoding];
     if (needle.length == 0) return NO;
-    if ([term hasPrefix:@"#"] || [term hasPrefix:@"@"]) // tags/handles: whole token, no typos
+    if ([term hasPrefix:@"#"] || [term hasPrefix:@"@"]) // tags/handles: whole token, no typos, never case-sensitive on YouTube
         return mtp_ci_contains_token(bytes.bytes, bytes.length, needle.bytes, needle.length);
-    int edits = loose ? mtp_fuzzy_budget(needle.length) : 0;
-    return mtp_fuzzy_contains(bytes.bytes, bytes.length, needle.bytes, needle.length, edits);
+    int edits = exactSpelling ? 0 : mtp_fuzzy_budget(needle.length);
+    return mtp_text_contains(bytes.bytes, bytes.length, needle.bytes, needle.length, edits, matchCase);
 }
 
 - (BOOL)bytesFailTopics:(NSData *)bytes {
-    BOOL loose = [MTPPrefs boolForKey:MTPKeySearchLooseNames];
-    for (NSString *term in _excludeTerms) if (BytesMatchTerm(bytes, term, loose)) return YES;
+    BOOL exact = [MTPPrefs boolForKey:MTPKeySearchExactSpelling], matchCase = [MTPPrefs boolForKey:MTPKeySearchMatchCase];
+    for (NSString *term in _excludeTerms) if (BytesMatchTerm(bytes, term, exact, matchCase)) return YES;
     if (_includeTerms.count == 0) return NO;
-    for (NSString *term in _includeTerms) if (BytesMatchTerm(bytes, term, loose)) return NO;
+    for (NSString *term in _includeTerms) if (BytesMatchTerm(bytes, term, exact, matchCase)) return NO;
     return YES;
 }
 

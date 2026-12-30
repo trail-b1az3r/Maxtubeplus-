@@ -54,9 +54,9 @@ void MTPInstallDownloads(void) {
         if (![MTPPrefs boolForKey:MTPKeyDownloadsEnabled] || ![sheet respondsToSelector:@selector(addAction:)]) return;
         id player = [MTPContext currentPlayer];
         NSString *playing = [MTPContext currentVideoID];
-        // Streams are only available for the video loaded in the player.
-        if (!player || !playing || (context.videoID && ![context.videoID isEqualToString:playing])) return;
-        id action = [MTPContext makeSheetActionWithTitle:@"Download in background (MaxTubePlus)" iconType:0 handler:^{
+        // Only in that video's own menu: streams are available just for the video loaded in the player.
+        if (!player || !playing || ![context.videoID isEqualToString:playing]) return;
+        id action = [MTPContext makeSheetActionWithTitle:@"Download in background (MaxTubePlus)" symbol:@"arrow.down.circle" handler:^{
             NSString *error = [[MTPDownloadManager shared] enqueueFromPlayer:player];
             MTPToast(error ? [@"MaxTubePlus: " stringByAppendingString:error] : @"MaxTubePlus: download queued");
         }];

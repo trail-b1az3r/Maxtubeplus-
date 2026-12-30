@@ -14,10 +14,14 @@
 static const void *kGestureKey = &kGestureKey;
 static __weak UIView *gCreateTab;
 
+static id Send0(id target, NSString *name) {
+    SEL sel = NSSelectorFromString(name);
+    return (target && [target respondsToSelector:sel]) ? ((id (*)(id, SEL))objc_msgSend)(target, sel) : nil;
+}
+
 static BOOL IsCreateTab(UIView *view) {
-    SEL rendererSel = NSSelectorFromString(@"renderer"), idSel = NSSelectorFromString(@"pivotIdentifier");
-    id renderer = [view respondsToSelector:rendererSel] ? ((id (*)(id, SEL))objc_msgSend)(view, rendererSel) : nil;
-    id identifier = [renderer respondsToSelector:idSel] ? ((id (*)(id, SEL))objc_msgSend)(renderer, idSel) : nil;
+    // + is an icon-only tab: YouTube clears its renderer, so ask the view first.
+    id identifier = Send0(view, @"pivotIdentifier") ?: Send0(Send0(view, @"renderer"), @"pivotIdentifier");
     return [identifier isKindOfClass:[NSString class]] && [identifier isEqualToString:@"FEuploads"];
 }
 
@@ -26,8 +30,12 @@ void MTPPresentUploader(void) { [MTPUploadViewController presentFromTop]; }
 BOOL MTPOpenYouTubeCreate(void) {
     UIView *tab = gCreateTab;
     if (!tab.window) return NO;
-    SEL sel = NSSelectorFromString(@"navigationButton");
-    id button = [tab respondsToSelector:sel] ? ((id (*)(id, SEL))objc_msgSend)(tab, sel) : nil;
+    SEL tap = NSSelectorFromString(@"doTap");
+    if ([tab respondsToSelector:tap]) {
+        ((void (*)(id, SEL))objc_msgSend)(tab, tap);
+        return YES;
+    }
+    id button = Send0(tab, @"navigationButton");
     if (![button isKindOfClass:[UIControl class]] || [[button allTargets] count] == 0) return NO;
     [button sendActionsForControlEvents:UIControlEventTouchUpInside];
     return YES;
@@ -48,9 +56,14 @@ static void UpdateTab(UIView *tab) {
     if (create && !gesture) {
         gesture = [[UILongPressGestureRecognizer alloc] initWithTarget:[MTPCreateTabHold class] action:@selector(held:)];
         [tab addGestureRecognizer:gesture];
+        // YouTube's own long press on this tab only repeats a tap; let ours win.
+        @try {
+            UIGestureRecognizer *own = [tab valueForKey:@"_longGesture"];
+            if ([own isKindOfClass:[UIGestureRecognizer class]]) [own requireGestureRecognizerToFail:gesture];
+        } @catch (__unused NSException *e) {}
         objc_setAssociatedObject(tab, kGestureKey, gesture, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    gesture.enabled = create; // tab views are reused for other tabs
+    gesture.enabled = create && [MTPPrefs boolForKey:MTPKeyUploadsMenu]; // tab views are reused for other tabs
 }
 
 /// The Create menu, recognised by where it was opened from or (English) by its actions.
@@ -73,7 +86,7 @@ void MTPInstallUploads(void) {
     }
     [MTPContext addSheetDecorator:^(id sheet, MTPItemContext *context) {
         if (![MTPPrefs boolForKey:MTPKeyUploadsMenu] || ![sheet respondsToSelector:@selector(addAction:)] || !IsCreateMenu(sheet, context)) return;
-        id action = [MTPContext makeSheetActionWithTitle:@"Upload video + Short" iconType:0 handler:^{
+        id action = [MTPContext makeSheetActionWithTitle:@"Upload video + Short" symbol:@"square.and.arrow.up.on.square" handler:^{
             // Let YouTube's menu finish closing before presenting.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MTPPresentUploader(); });
         }];
@@ -89,6 +102,9 @@ void MTPInstallUploads(void) {
             original(self, sel);
             UpdateTab(self);
         }), (IMP *)&original);
+        [[NSNotificationCenter defaultCenter] addObserverForName:MTPPrefsChangedNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
+            [gCreateTab setNeedsLayout];
+        }];
     }
     [compat setStatus:tab ? @"Active: Create menu + touch and hold on the + tab" : @"Active: Create menu only (+ tab not found)" forModule:MTPModuleUploads];
 }
