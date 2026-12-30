@@ -13,6 +13,15 @@ This page separates what has been **verified** from what still **requires a devi
 | Live third-party APIs return the shapes the parsers expect | `curl` against DeArrow branding, the DeArrow thumbnail service, YouTube oEmbed and the RYD votes API (2026-11-11) | manual |
 | YTPlus 6.0b2 and 6.0 internals used by the dock layer (`YTPTabHelper` class methods) | `otool -oV` plus selector-reference resolution on the shipped dylib | manual (see MODERN_UI_INVESTIGATION.md) |
 
+## Verified against a real YouTube 21.47.6 build (static, not on a device)
+
+The class, method and instance variable lists of a decrypted 21.47.6 app were read out and compared with everything MaxTubePlus hooks or calls.
+- **Present:** every hook target for this version, including `YTFloatingPivotBarView -setRenderer:` (the floating menu), `YTModularPlayerBarView` and `YTInlinePlayerBarContainerView`. Selectors that are absent are only fallbacks for older YouTube versions, or belong to YTPlus, and are checked before use.
+- **Fixed after this analysis:**
+  - The + tab is an icon-only item with no `renderer`, so touch and hold did nothing. It is now found through the tab's own `-pivotIdentifier`, and takes priority over YouTube's long press.
+  - The Songs button now sits after the chapter title, which is a plain label (`currentTimeTitleLabel`).
+  - Song markers use the bar's own `-barFrame`.
+
 ## Verified against a real YouTube 21.45.4 build (static, not on a device)
 
 A decrypted MaxTube IPA (YouTube 21.45.4, YTPlus 6.0) was analyzed with `otool -oV` plus selector resolution.
@@ -23,9 +32,9 @@ A decrypted MaxTube IPA (YouTube 21.45.4, YTPlus 6.0) was analyzed with `otool -
   - YouTube's search-filter button sends `YTShowSearchFiltersResponderEvent`, which MaxTubePlus now intercepts directly.
 - **End-to-end patch run:** the same IPA, downloaded from an iCloud Drive link, was patched with the real `cyan` inject step. `MaxTubePlus.dylib` was injected and loaded, and YTPlus, YouGroupSettings and the Safari extension were kept.
 
-: requires YouTube 21.42.4 on a device
+: requires YouTube 21.47.6 on a device
 
-A decrypted 21.42.4 IPA is proprietary and was not available to this project. A packaged IPA was therefore **not** produced or run here. Every item below needs a device run. Settings › MaxTubePlus shows live status for each module to help with this. Turn on *General › Debug logging* and read Console with the filter `com.maxtubeplus`.
+The app has only been analyzed, **not** run, here. Every item below needs a device run. Settings › MaxTubePlus shows live status for each module to help with this. Turn on *General › Debug logging* and read Console with the filter `com.maxtubeplus`.
 
 ### Modern UI matrix
 

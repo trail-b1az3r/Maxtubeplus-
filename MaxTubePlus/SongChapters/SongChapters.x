@@ -116,15 +116,29 @@ static void UpdateMarkers(UIView *bar) {
             @try { scrubber = DirectChild(bar, [bar valueForKey:@"_scrubberCircle"]); } @catch (__unused NSException *e) {}
         }
     }
-    if (!track || bar.bounds.size.width <= 0) { markers.hidden = YES; return; }
+    // YouTube 21.47 publishes the exact frame of its track; older bars don't.
+    CGRect trackFrame = track ? track.frame : CGRectZero;
+    SEL barFrameSel = NSSelectorFromString(@"barFrame");
+    if (any && [bar respondsToSelector:barFrameSel]) {
+        NSMethodSignature *signature = [bar methodSignatureForSelector:barFrameSel];
+        if (strcmp(signature.methodReturnType, @encode(CGRect)) == 0) {
+            NSInvocation *call = [NSInvocation invocationWithMethodSignature:signature];
+            call.selector = barFrameSel;
+            [call invokeWithTarget:bar];
+            CGRect frame = CGRectZero;
+            [call getReturnValue:&frame];
+            if (frame.size.width > 0 && frame.size.height > 0) trackFrame = frame;
+        }
+    }
+    if (!any || trackFrame.size.height <= 0 || bar.bounds.size.width <= 0) { markers.hidden = YES; return; }
     if (!markers) {
         markers = [[MTPSongMarkersView alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(bar, kMarkersKey, markers, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         [bar addSubview:markers];
     }
     // The lower half of the track, so playback progress stays visible above it.
-    CGFloat height = MIN(MAX(track.frame.size.height / 2, 2), track.frame.size.height);
-    CGRect frame = CGRectMake(0, CGRectGetMaxY(track.frame) - height, bar.bounds.size.width, height);
+    CGFloat height = MIN(MAX(trackFrame.size.height / 2, 2), trackFrame.size.height);
+    CGRect frame = CGRectMake(0, CGRectGetMaxY(trackFrame) - height, bar.bounds.size.width, height);
     if (!CGRectEqualToRect(markers.frame, frame)) markers.frame = frame;
     // Reordering triggers another layout pass, so only do it when it is wrong.
     NSUInteger index = [bar.subviews indexOfObjectIdenticalTo:markers];
@@ -159,6 +173,16 @@ static UIView *FindChapterView(UIView *root, UIView *excluded, int depth) {
         if (found) return found;
     }
     return nil;
+}
+
+/// The end of the chapter title. YouTube 21.47 shows it as plain labels in the
+/// time row, optionally followed by a chevron.
+static UIView *ChapterTitleEnd(UIView *container) {
+    UILabel *title = Send0(container, @"currentTimeTitleLabel");
+    if (![title isKindOfClass:[UILabel class]] || !Visible(title) || title.alpha < 0.01 || title.text.length == 0) return nil;
+    UIView *chevron = nil;
+    @try { chevron = [container valueForKey:@"_tappableChevronIconView"]; } @catch (__unused NSException *e) {}
+    return [chevron isKindOfClass:[UIView class]] && Visible(chevron) && chevron.alpha >= 0.01 ? chevron : title;
 }
 
 static UIButton *MakeButton(UIView *container) {
@@ -202,7 +226,7 @@ static void UpdateButton(UIView *container) {
     UIView *peekable = Send0(container, @"peekableView");
     UIView *host = layout == 3 && [peekable isKindOfClass:[UIView class]] ? peekable : container;
 
-    UIView *anchor = FindChapterView(container, button, 0);
+    UIView *anchor = ChapterTitleEnd(container) ?: FindChapterView(container, button, 0);
     if (!anchor) for (NSString *name in @[@"timestampGestureView", @"durationLabel"]) {
         UIView *view = Send0(container, name);
         if ([view isKindOfClass:[UIView class]] && Visible(view)) { anchor = view; break; }

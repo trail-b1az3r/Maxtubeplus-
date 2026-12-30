@@ -26,7 +26,7 @@ on:
         default: true
         required: true
       allow_other_version:
-        description: "Allow a YouTube version other than 21.42.4 (modules self-check at runtime)"
+        description: "Allow a YouTube version other than 21.47.6 (modules self-check at runtime)"
         type: boolean
         default: true
         required: true
@@ -128,7 +128,7 @@ jobs:
 
       - name: Verify input (YouTube, decrypted, YTPlus present)
         run: |
-          args=(inspect input.ipa --expect-executable YouTube --require-decrypted --github-env "$GITHUB_ENV" --expect-version 21.42.4)
+          args=(inspect input.ipa --expect-executable YouTube --require-decrypted --github-env "$GITHUB_ENV" --expect-version 21.47.6)
           [ "${{ inputs.require_ytplus }}" = "true" ] && args+=(--require-dylib YTLite.dylib)
           [ "${{ inputs.allow_other_version }}" = "true" ] && args+=(--allow-other-version)
           python3 scripts/ipa_tool.py "${args[@]}"

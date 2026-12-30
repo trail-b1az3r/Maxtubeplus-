@@ -16,16 +16,16 @@ static int checks = 0;
 #define CHECK(cond) do { checks++; if (!(cond)) { failures++; fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); } } while (0)
 
 static void test_versions(void) {
-    CHECK(mtp_version_compare("21.42.4", "21.42.4") == 0);
-    CHECK(mtp_version_compare("21.42.4", "21.43") < 0);
+    CHECK(mtp_version_compare("21.47.6", "21.47.6") == 0);
+    CHECK(mtp_version_compare("21.47.6", "21.48") < 0);
     CHECK(mtp_version_compare("21.43", "21.42.10") > 0);
     CHECK(mtp_version_compare("21.42", "21.42.0") == 0);
-    CHECK(mtp_compat_level("21.42.4", "21.42.4", "21.30.0") == MTPCompatVerified);
-    CHECK(mtp_compat_level("21.43.5", "21.42.4", "21.30.0") == MTPCompatSameMajor);
-    CHECK(mtp_compat_level("20.21.6", "21.42.4", "21.30.0") == MTPCompatUnsupported);
-    CHECK(mtp_compat_level("22.01.1", "21.42.4", "21.30.0") == MTPCompatUnsupported);
-    CHECK(mtp_compat_level("", "21.42.4", "21.30.0") == MTPCompatUnknown);
-    CHECK(mtp_compat_level(NULL, "21.42.4", "21.30.0") == MTPCompatUnknown);
+    CHECK(mtp_compat_level("21.47.6", "21.47.6", "21.30.0") == MTPCompatVerified);
+    CHECK(mtp_compat_level("21.51.1", "21.47.6", "21.30.0") == MTPCompatSameMajor);
+    CHECK(mtp_compat_level("20.21.6", "21.47.6", "21.30.0") == MTPCompatUnsupported);
+    CHECK(mtp_compat_level("22.01.1", "21.47.6", "21.30.0") == MTPCompatUnsupported);
+    CHECK(mtp_compat_level("", "21.47.6", "21.30.0") == MTPCompatUnknown);
+    CHECK(mtp_compat_level(NULL, "21.47.6", "21.30.0") == MTPCompatUnknown);
 }
 
 static void test_parsing(void) {

@@ -110,4 +110,4 @@ jobs:
             - **rpath**: for sideloading. Inject together with YTPlus (`YTLite.dylib`). MaxTubePlus itself needs no Substrate/ElleKit framework.
             - **rootful / rootless**: for jailbroken devices.
 
-            Settings appear in YouTube › Settings › MaxTubePlus. Target: YouTube 21.42.4.
+            Settings appear in YouTube › Settings › MaxTubePlus. Target: YouTube 21.47.6.

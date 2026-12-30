@@ -6,7 +6,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-#define MTP_TARGET_YT_VERSION @"21.42.4"
+#define MTP_TARGET_YT_VERSION @"21.47.6"
 #define MTP_MINIMUM_YT_VERSION @"21.30.0"
 #define MTP_BUNDLE_ID @"com.google.ios.youtube"
 

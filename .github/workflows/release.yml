@@ -2,7 +2,7 @@ name: MaxTubePlus Release
 
 # Push a tag like v1.0.0 to build and publish a MaxTubePlus release.
 # Requires the repository secret YT_IPA_URL: a URL to a decrypted YouTube
-# 21.42.4 IPA you are authorised to use (never commit the IPA itself).
+# 21.47.6 IPA you are authorised to use (never commit the IPA itself).
 # Optional repository variable YTPLUS_VERSION (default 6.0).
 
 on:
@@ -33,6 +33,7 @@ jobs:
       enable_youloop: false
       enable_youmute: false
       enable_ytlocalqueue: false
+      enable_ytgifbar: false
       enable_maxtubeplus: true
       maxtubeplus_version: ${{ github.ref_name }}
       tweak_version: ${{ vars.YTPLUS_VERSION || '6.0' }}

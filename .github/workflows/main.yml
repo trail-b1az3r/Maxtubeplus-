@@ -76,7 +76,7 @@ on:
        default: false
 
       enable_ytpf:
-       description: "Integrate YTPlaybackFix, my tweak (MaxTube)"
+       description: "Integrate YTPlaybackFix (MaxTube)"
        type: boolean
        required: true
        default: false
@@ -117,6 +117,12 @@ on:
         required: true
         default: false
 
+      enable_ytgifbar:
+        description: "NEW! Integrate YTGIFBar (MaxTube)"
+        type: boolean
+        required: true
+        default: false
+
       enable_maxtubeplus:
         description: "Integrate MaxTubePlus (background downloads, DeArrow, 120Hz, creator suppression, advanced search, floating-menu dock fix)"
         type: boolean
@@ -124,13 +130,13 @@ on:
         default: true
 
       allow_other_version:
-        description: "Allow a YouTube version other than 21.42.4 (MaxTubePlus modules self-check at runtime)"
+        description: "Allow a YouTube version other than 21.47.6 (MaxTubePlus modules self-check at runtime)"
         type: boolean
         required: true
         default: false
 
       ipa_url:
-        description: "Decrypted YouTube 21.42.4 IPA link: direct URL, iCloud Drive, Google Drive or Dropbox share (one you are authorised to use)"
+        description: "Decrypted YouTube 21.47.6 IPA link: direct URL, iCloud Drive, Google Drive or Dropbox share (one you are authorised to use)"
         default: ""
         required: true
         type: string
@@ -182,6 +188,7 @@ jobs:
       enable_youmute: ${{ inputs.enable_youmute }}
       enable_ytlocalqueue: ${{ inputs.enable_ytlocalqueue }}
       enable_maxtubeplus: ${{ inputs.enable_maxtubeplus }}
+      enable_ytgifbar: ${{ inputs.enable_ytgifbar }}
       tweak_version: ${{ inputs.tweak_version }}
 
   hide-inputs:
@@ -191,7 +198,7 @@ jobs:
       - name: Hide sensitive inputs
         uses: levibostian/action-hide-sensitive-inputs@v1
         with:
-          exclude_inputs: bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_maxtubeplus,allow_other_version,tweak_version
+          exclude_inputs: bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_maxtubeplus,allow_other_version,enable_ytgifbar,tweak_version
 
   package:
     needs: [build-tweaks, hide-inputs]
@@ -203,7 +210,7 @@ jobs:
       display_name: ${{ inputs.display_name }}
       bundle_id: ${{ inputs.bundle_id }}
       enable_maxtubeplus: ${{ inputs.enable_maxtubeplus }}
-      maxtubeplus_extras: ${{ inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_VolumeBoostYT || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute || inputs.enable_ytlocalqueue }}
+      maxtubeplus_extras: ${{ inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_VolumeBoostYT || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute || inputs.enable_ytlocalqueue || inputs.enable_ytgifbar }}
       allow_other_version: ${{ inputs.allow_other_version }}
     secrets:
       IPA_URL: ${{ inputs.ipa_url }}

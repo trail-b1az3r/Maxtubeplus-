@@ -39,6 +39,6 @@ The likely causes split as follows:
 
 ## Known limits (honest)
 
-- The exact class that feeds the floating bar in 21.42.4 was not confirmed against the 21.42.4 binary. The decrypted app is proprietary and was not available to this project. The runtime scan is the safeguard, and the settings page shows whether a floating consumer was actually seen. If none is listed on a device, the floating bar is fed some other way, and `MTPTabLayout` needs a new hook point. That is a small, local change.
+- In 21.47.6 the floating bar class is `YTFloatingPivotBarView`, and its `-setRenderer:` is one of the methods the runtime scan looks for. That it receives the data on a device is still unconfirmed. The runtime scan is the safeguard, and the settings page shows whether a floating consumer was actually seen. If none is listed on a device, the floating bar is fed some other way, and `MTPTabLayout` needs a new hook point. That is a small, local change.
 - YTPlus 6.0 (final) changed its internals for 21.43. MaxTubePlus calls `YTPTabHelper` only when it exists, and otherwise falls back to its own dock editor.
 - Whether the server still serves the `FEsubscriptions` browse feed to redesigned clients can only be confirmed on a device. The browse endpoint is the same one the Subscriptions chip on Home opens.

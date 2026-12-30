@@ -208,7 +208,8 @@ static MTPItemContext *ContextFromSourceView(UIView *view) {
     }
 
     for (UIView *v = view; v; v = v.superview) {
-        id identifier = Send0(Send0(v, @"renderer"), @"pivotIdentifier");
+        // Icon-only tabs such as + have no renderer; the tab view itself answers for both kinds.
+        id identifier = Send0(v, @"pivotIdentifier") ?: Send0(Send0(v, @"renderer"), @"pivotIdentifier");
         if ([identifier isKindOfClass:[NSString class]]) { context.fromCreateTab = [identifier isEqualToString:@"FEuploads"]; break; }
     }
 
