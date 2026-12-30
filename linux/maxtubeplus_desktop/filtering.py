@@ -34,28 +34,28 @@ def server_params(store):
     return core.search_params(store.get("search.sortMode") == 1, max_age, f.get("minDuration", -1), f.get("maxDuration", -1))
 
 
-def _matches_term(text, term, loose):
+def _matches_term(text, term, exact, match_case):
     if term.startswith("#") or term.startswith("@"):
         return core.contains_token(text, term)
-    return core.contains(text, term, loose)
+    return core.contains(text, term, exact, match_case)
 
 
 def fails_topics(item, store):
     f = store.filters
-    loose = bool(store.get("search.looseNames"))
+    exact, match_case = bool(store.get("search.exactSpelling")), bool(store.get("search.matchCase"))
     text = item.searchable_text()
     for term in f.get("exclude") or []:
-        if _matches_term(text, term, loose):
+        if _matches_term(text, term, exact, match_case):
             return True
     include = f.get("include") or []
     if not include:
         return False
-    return not any(_matches_term(text, term, loose) for term in include)
+    return not any(_matches_term(text, term, exact, match_case) for term in include)
 
 
 def is_banned(item, store):
     """Banned by @handle: matches channel ID, handle, or display name."""
-    loose = bool(store.get("search.looseNames"))
+    match_case = bool(store.get("search.matchCase"))
     for ban in store.bans:
         if item.channel_id and ban.get("channelId") and item.channel_id == ban["channelId"]:
             return True
@@ -63,7 +63,7 @@ def is_banned(item, store):
             return True
         name = ban.get("name")
         if name and item.channel:
-            if (item.channel.lower() == name.lower()) if loose else (item.channel == name):
+            if (item.channel == name) if match_case else (item.channel.lower() == name.lower()):
                 return True
         if item.kind == "channel" and item.id == ban.get("channelId"):
             return True

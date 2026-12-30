@@ -86,7 +86,7 @@ void MTPInstallUploads(void) {
     }
     [MTPContext addSheetDecorator:^(id sheet, MTPItemContext *context) {
         if (![MTPPrefs boolForKey:MTPKeyUploadsMenu] || ![sheet respondsToSelector:@selector(addAction:)] || !IsCreateMenu(sheet, context)) return;
-        id action = [MTPContext makeSheetActionWithTitle:@"Upload video + Short" iconType:0 handler:^{
+        id action = [MTPContext makeSheetActionWithTitle:@"Upload video + Short" symbol:@"square.and.arrow.up.on.square" handler:^{
             // Let YouTube's menu finish closing before presenting.
             dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ MTPPresentUploader(); });
         }];

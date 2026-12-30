@@ -124,8 +124,8 @@ class FiltersDialog(Adw.PreferencesDialog):
             date.add(row)
         self._add_group(date)
 
-        matching = Adw.PreferencesGroup(title="Matching", description="Flexible dates: upload-date and recency filters keep results that are close to the range (YouTube only shows rough ages like \"1 year ago\"). Loose names: topics, tags, banned names and commented-video search ignore upper/lower case and tolerate small typos.")
-        for key, title in (("search.flexibleDates", "Flexible dates (don't require exact dates)"), ("search.looseNames", "Loose names (don't require exact names)")):
+        matching = Adw.PreferencesGroup(title="Matching", description="Flexible dates: upload-date and recency filters keep results that are close to the range (YouTube only shows rough ages like \"1 year ago\"). Match case and Exact spelling apply separately to topics and commented-video search; with both off, case is ignored and small typos still match. Match case also applies to banned creators' names. #tags and @handles always ignore case.")
+        for key, title in (("search.flexibleDates", "Flexible dates"), ("search.matchCase", "Match case"), ("search.exactSpelling", "Exact spelling")):
             row = Adw.SwitchRow(title=title, active=bool(s.get(key)))
             row.connect("notify::active", lambda r, _p, k=key: s.set(k, r.get_active()))
             matching.add(row)
@@ -313,7 +313,8 @@ class PreferencesDialog(Adw.PreferencesDialog):
         switch(g, "search.filters", "Advanced search filters")
         switch(g, "search.fetchLikes", "Look up like counts (RYD API)")
         switch(g, "search.flexibleDates", "Flexible dates (don't require exact dates)")
-        switch(g, "search.looseNames", "Loose names (don't require exact names)")
+        switch(g, "search.matchCase", "Match upper/lower case")
+        switch(g, "search.exactSpelling", "Exact spelling (no typos)")
         search.add(g)
         self.add(search)
 

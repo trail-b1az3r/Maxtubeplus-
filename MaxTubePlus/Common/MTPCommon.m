@@ -25,7 +25,8 @@ NSString *const MTPKeySearchFiltersEnabled = @"search.filters";
 NSString *const MTPKeySearchFetchLikes = @"search.fetchLikes";
 NSString *const MTPKeySearchReplaceYouTubeFilters = @"search.replaceYouTubeFilters";
 NSString *const MTPKeySearchFlexibleDates = @"search.flexibleDates";
-NSString *const MTPKeySearchLooseNames = @"search.looseNames";
+NSString *const MTPKeySearchMatchCase = @"search.matchCase";
+NSString *const MTPKeySearchExactSpelling = @"search.exactSpelling";
 NSString *const MTPKeySearchSortMode = @"search.sortMode";
 NSString *const MTPKeySearchFilterState = @"search.filterState";
 
@@ -84,7 +85,8 @@ void MTPLog(NSString *format, ...) {
             MTPKeySearchFetchLikes: @YES,
             MTPKeySearchReplaceYouTubeFilters: @YES,
             MTPKeySearchFlexibleDates: @NO,
-            MTPKeySearchLooseNames: @NO,
+            MTPKeySearchMatchCase: @NO,
+            MTPKeySearchExactSpelling: @NO,
             MTPKeySearchSortMode: @0,
             // Default configuration required by the project: newer floating
             // menu, no iOS 17 spoof, dock customisation + Subscriptions on.
@@ -274,6 +276,17 @@ UIViewController *MTPTopViewController(void) {
     UIViewController *vc = window.rootViewController;
     while (vc.presentedViewController) vc = vc.presentedViewController;
     return vc;
+}
+
+UIImage *MTPRowIcon(NSString *symbol) {
+    UIImage *image = [UIImage systemImageNamed:symbol withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:19]];
+    if (!image) return nil;
+    CGFloat side = 24, scale = MIN(1, side / MAX(image.size.width, image.size.height));
+    CGSize size = CGSizeMake(image.size.width * scale, image.size.height * scale);
+    UIImage *canvas = [[[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(side, side)] imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [image drawInRect:CGRectMake((side - size.width) / 2, (side - size.height) / 2, size.width, size.height)];
+    }];
+    return [canvas imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
 }
 
 void MTPToast(NSString *message) {

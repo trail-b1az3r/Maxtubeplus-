@@ -23,8 +23,8 @@ typedef NS_ENUM(NSInteger, MTPFilterKind) {
 @property (nonatomic, strong, nullable) NSDate *uploadedBefore;
 @property (nonatomic) MTPSortMode sortMode;
 /// Topics, keywords and #tags. A result must match at least one include term
-/// (when any are set) and no exclude term. Matching is case-insensitive;
-/// with "loose names" it also tolerates typos.
+/// (when any are set) and no exclude term. "Match case" and
+/// "Exact spelling" are independent and both off by default.
 @property (nonatomic, copy) NSArray<NSString *> *includeTerms;
 @property (nonatomic, copy) NSArray<NSString *> *excludeTerms;
 - (void)addTerm:(NSString *)term exclude:(BOOL)exclude;

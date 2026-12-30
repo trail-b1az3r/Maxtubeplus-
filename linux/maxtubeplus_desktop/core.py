@@ -58,7 +58,7 @@ _lib.mtp_filter_evaluate.argtypes = [ctypes.POINTER(SearchFilter), ctypes.POINTE
 _lib.mtp_filter_evaluate.restype = ctypes.c_int
 _lib.mtp_ci_contains.argtypes = [_B, ctypes.c_size_t, _B, ctypes.c_size_t]; _lib.mtp_ci_contains.restype = ctypes.c_bool
 _lib.mtp_ci_contains_token.argtypes = [_B, ctypes.c_size_t, _B, ctypes.c_size_t]; _lib.mtp_ci_contains_token.restype = ctypes.c_bool
-_lib.mtp_fuzzy_contains.argtypes = [_B, ctypes.c_size_t, _B, ctypes.c_size_t, ctypes.c_int]; _lib.mtp_fuzzy_contains.restype = ctypes.c_bool
+_lib.mtp_text_contains.argtypes = [_B, ctypes.c_size_t, _B, ctypes.c_size_t, ctypes.c_int, ctypes.c_bool]; _lib.mtp_text_contains.restype = ctypes.c_bool
 _lib.mtp_fuzzy_budget.argtypes = [ctypes.c_size_t]; _lib.mtp_fuzzy_budget.restype = ctypes.c_int
 _lib.mtp_upload_code_for_age.argtypes = [ctypes.c_longlong]; _lib.mtp_upload_code_for_age.restype = ctypes.c_int
 _lib.mtp_duration_code_for_range.argtypes = [ctypes.c_long, ctypes.c_long]; _lib.mtp_duration_code_for_range.restype = ctypes.c_int
@@ -88,13 +88,14 @@ def is_video_id(text):
     return bool(text) and _lib.mtp_is_video_id(_b(text))
 
 
-def contains(haystack, needle, loose=False):
-    """Case-insensitive; with loose=True also tolerates small typos (same budget as iOS)."""
+def contains(haystack, needle, exact=False, match_case=False):
+    """Substring match. Spelling (small typos allowed unless exact, same budget
+    as iOS) and case are independent of each other."""
     h, n = _b(haystack), _b(needle)
     if not n:
         return False
-    edits = _lib.mtp_fuzzy_budget(len(n)) if loose else 0
-    return _lib.mtp_fuzzy_contains(h, len(h), n, len(n), edits)
+    edits = 0 if exact else _lib.mtp_fuzzy_budget(len(n))
+    return _lib.mtp_text_contains(h, len(h), n, len(n), edits, match_case)
 
 
 def contains_token(haystack, needle):

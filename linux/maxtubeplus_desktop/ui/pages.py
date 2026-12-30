@@ -69,7 +69,7 @@ class SearchPage(Page):
         self.stack.add_named(self.results, "results")
         self.error_page = status_page("network-error-symbolic", "Couldn't search")
         self.stack.add_named(self.error_page, "error")
-        self.none_page = status_page("edit-find-symbolic", "No results", "Try fewer filters, or turn on Flexible dates / Loose names.")
+        self.none_page = status_page("edit-find-symbolic", "No results", "Try fewer filters, turn on Flexible dates, or turn off Match case / Exact spelling.")
         self.stack.add_named(self.none_page, "none")
         self.set_body(self.stack)
         self.store.listen(self._store_changed)

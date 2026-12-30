@@ -169,14 +169,14 @@ static MTPUploadItem *Inspect(NSURL *url, NSString *name) {
         long seconds = lround(item.duration);
         cell.detailTextLabel.text = [NSString stringWithFormat:@"%ld:%02ld · from %@", seconds / 60, seconds % 60, item.file ? @"Files" : @"Photos"];
         cell.detailTextLabel.textColor = [UIColor secondaryLabelColor];
-        cell.imageView.image = [UIImage systemImageNamed:@"checkmark.circle.fill"];
+        cell.imageView.image = MTPRowIcon(@"checkmark.circle.fill");
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         return cell;
     }
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
     cell.textLabel.text = row == 0 ? @"Choose from Photos" : @"Choose from Files";
     cell.textLabel.textColor = _busy ? [UIColor tertiaryLabelColor] : self.view.tintColor;
-    cell.imageView.image = [UIImage systemImageNamed:row == 0 ? @"photo.on.rectangle" : @"folder"];
+    cell.imageView.image = MTPRowIcon(row == 0 ? @"photo.on.rectangle" : @"folder");
     return cell;
 }
 

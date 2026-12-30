@@ -48,8 +48,11 @@ class CoreBridgeTests(unittest.TestCase):
 
     def test_fuzzy_and_tokens(self):
         self.assertTrue(core.contains("Learn SwiftUI basics", "swiftui"))
-        self.assertTrue(core.contains("Learn SwiftUI basics", "swfitui", loose=True))
-        self.assertFalse(core.contains("Learn SwiftUI basics", "swfitui"))
+        self.assertTrue(core.contains("Learn SwiftUI basics", "swfitui"))
+        self.assertFalse(core.contains("Learn SwiftUI basics", "swfitui", exact=True))
+        self.assertTrue(core.contains("Learn SwiftUI basics", "swiftui", exact=True))
+        self.assertTrue(core.contains("Learn SwiftUI basics", "SwfitUI", match_case=True))
+        self.assertFalse(core.contains("Learn SwiftUI basics", "swfitui", match_case=True))
         self.assertTrue(core.contains_token("with #iOSDev today", "#iosdev"))
         self.assertFalse(core.contains_token("with #iOSDevs today", "#iosdev"))
 
@@ -105,8 +108,9 @@ class FilteringTests(unittest.TestCase):
         self.assertEqual(filtering.evaluate(self.video(handle=""), store)[0], "hide")
         store.unban("other")
         store.ban("x-name", name="dev channel")
+        store.set("search.matchCase", True)
         self.assertEqual(filtering.evaluate(self.video(handle="", channel_id=""), store)[0], "show")
-        store.set("search.looseNames", True)
+        store.set("search.matchCase", False)
         self.assertEqual(filtering.evaluate(self.video(handle="", channel_id=""), store)[0], "hide")
 
     def test_topics_and_tags(self):
@@ -117,8 +121,9 @@ class FilteringTests(unittest.TestCase):
         store.filters["include"], store.filters["exclude"] = [], ["#iosdev"]
         self.assertEqual(filtering.evaluate(self.video(), store), ("hide", "topics & tags"))
         store.filters["exclude"] = ["swfitui"]
+        store.set("search.exactSpelling", True)
         self.assertEqual(filtering.evaluate(self.video(), store)[0], "show")
-        store.set("search.looseNames", True)
+        store.set("search.exactSpelling", False)
         self.assertEqual(filtering.evaluate(self.video(), store)[0], "hide")
 
     def test_filters_and_descriptions(self):
@@ -168,9 +173,13 @@ class TakeoutTests(unittest.TestCase):
         self.assertEqual(takeout.import_file(store, path), 1)
         self.assertEqual(takeout.import_file(store, path), 0)  # no duplicates
         self.assertEqual(len(takeout.search(store, "swiftui")), 1)
-        self.assertEqual(len(takeout.search(store, "swfitui")), 0)
-        store.set("search.looseNames", True)
         self.assertEqual(len(takeout.search(store, "swfitui")), 1)
+        store.set("search.exactSpelling", True)
+        self.assertEqual(len(takeout.search(store, "swfitui")), 0)
+        self.assertEqual(len(takeout.search(store, "swiftui")), 1)  # case still ignored
+        store.set("search.matchCase", True)
+        self.assertEqual(len(takeout.search(store, "swiftui")), 0)
+        self.assertEqual(len(takeout.search(store, "SwiftUI")), 1)
 
 
 class StoreTests(unittest.TestCase):

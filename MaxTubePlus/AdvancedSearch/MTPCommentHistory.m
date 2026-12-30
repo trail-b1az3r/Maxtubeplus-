@@ -202,28 +202,30 @@ static NSDate *ParseDate(NSString *value) {
 - (NSArray<MTPCommentRecord *> *)search:(NSString *)query sort:(MTPSortMode)sort {
     NSArray *all = self.records;
     NSString *q = [query stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceCharacterSet]];
-    NSArray<NSString *> *terms = q.length ? [q.lowercaseString componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] : @[];
+    BOOL exact = [MTPPrefs boolForKey:MTPKeySearchExactSpelling], matchCase = [MTPPrefs boolForKey:MTPKeySearchMatchCase];
+    NSArray<NSString *> *terms = q.length ? [(matchCase ? q : q.lowercaseString) componentsSeparatedByCharactersInSet:[NSCharacterSet whitespaceCharacterSet]] : @[];
     NSMutableArray *matches = [NSMutableArray array];
     NSMutableDictionary<NSValue *, NSNumber *> *scores = [NSMutableDictionary dictionary];
     MTPVideoInfoProvider *info = [MTPVideoInfoProvider shared];
-    BOOL loose = [MTPPrefs boolForKey:MTPKeySearchLooseNames];
     for (MTPCommentRecord *r in all) {
         if (terms.count == 0) { [matches addObject:r]; continue; }
         MTPVideoInfo *video = [info cachedInfoForVideoID:r.videoID];
-        NSString *haystack = [NSString stringWithFormat:@"%@\n%@\n%@", r.text, video.title ?: @"", video.authorName ?: @""].lowercaseString;
+        NSString *haystack = [NSString stringWithFormat:@"%@\n%@\n%@", r.text, video.title ?: @"", video.authorName ?: @""];
+        NSString *comment = r.text;
+        if (!matchCase) { haystack = haystack.lowercaseString; comment = comment.lowercaseString; }
         NSInteger score = 0;
         BOOL matchesAll = YES;
         for (NSString *term in terms) {
             if (!term.length) continue;
             BOOL found = [haystack rangeOfString:term].location != NSNotFound;
-            if (!found && loose) {
-                // "Loose names": tolerate small typos.
+            if (!found && !exact) {
+                // Tolerate small typos.
                 NSData *h = [haystack dataUsingEncoding:NSUTF8StringEncoding];
                 NSData *n = [term dataUsingEncoding:NSUTF8StringEncoding];
-                found = mtp_fuzzy_contains(h.bytes, h.length, n.bytes, n.length, mtp_fuzzy_budget(n.length));
+                found = mtp_text_contains(h.bytes, h.length, n.bytes, n.length, mtp_fuzzy_budget(n.length), matchCase);
             }
             if (!found) { matchesAll = NO; break; }
-            score += [r.text.lowercaseString containsString:term] ? 3 : 1; // comment text weighs more
+            score += [comment containsString:term] ? 3 : 1; // comment text weighs more
         }
         if (!matchesAll) continue;
         scores[[NSValue valueWithNonretainedObject:r]] = @(score);

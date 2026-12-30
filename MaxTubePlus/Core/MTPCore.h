@@ -247,12 +247,13 @@ bool mtp_ci_contains(const uint8_t *haystack, size_t length, const char *needle,
 /// character on the right (so "@abc" does not match "@abcd").
 bool mtp_ci_contains_token(const uint8_t *haystack, size_t length, const char *needle, size_t needleLength);
 
-/// Approximate substring match: true if some substring of `haystack` is
-/// within `maxEdits` insertions/deletions/substitutions of `needle`
-/// (ASCII case-insensitive). Needles longer than 64 bytes are matched exactly.
-bool mtp_fuzzy_contains(const uint8_t *haystack, size_t length, const char *needle, size_t needleLength, int maxEdits);
+/// True if some substring of `haystack` is within `maxEdits` insertions/
+/// deletions/substitutions of `needle`. Spelling (`maxEdits` 0 = exact) and
+/// case (`matchCase`, ASCII) are independent of each other. Needles longer
+/// than 64 bytes are matched without edits.
+bool mtp_text_contains(const uint8_t *haystack, size_t length, const char *needle, size_t needleLength, int maxEdits, bool matchCase);
 
-/// Typo budget used for "don't require exact names": 0 below 5 characters,
+/// Typo budget used unless "Exact spelling" is on: 0 below 5 characters,
 /// 1 below 9, otherwise 2.
 int mtp_fuzzy_budget(size_t needleLength);
 

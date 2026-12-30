@@ -85,8 +85,8 @@ void MTPInstallCreatorSuppression(void) {
             wrapped = YES;
         }
         // Explicit, user-initiated suppression for the item.
-        if ((context.videoID || context.channelID || context.channelName) && [sheet respondsToSelector:@selector(addAction:)]) {
-            id action = [MTPContext makeSheetActionWithTitle:@"Suppress creator (MaxTubePlus)" iconType:0 handler:^{
+        if ((context.videoID || context.channelID) && [sheet respondsToSelector:@selector(addAction:)]) {
+            id action = [MTPContext makeSheetActionWithTitle:@"Suppress creator (MaxTubePlus)" symbol:@"person.crop.circle.badge.minus" handler:^{
                 ResolveCreator(context, ^(NSString *channelID, NSString *name) {
                     if (!channelID.length && !name.length) { MTPToast(@"MaxTubePlus: couldn't identify this creator"); return; }
                     [store suppressManuallyWithChannelID:channelID name:name];

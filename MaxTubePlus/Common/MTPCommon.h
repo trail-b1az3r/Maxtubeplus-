@@ -38,7 +38,8 @@ extern NSString *const MTPKeySearchFiltersEnabled;    // BOOL
 extern NSString *const MTPKeySearchFetchLikes;        // BOOL (uses RYD API for like counts)
 extern NSString *const MTPKeySearchReplaceYouTubeFilters; // BOOL
 extern NSString *const MTPKeySearchFlexibleDates;     // BOOL: approximate date bounds
-extern NSString *const MTPKeySearchLooseNames;        // BOOL: case/typo-tolerant names, topics, tags
+extern NSString *const MTPKeySearchMatchCase;         // BOOL: upper/lower case must match
+extern NSString *const MTPKeySearchExactSpelling;     // BOOL: no typo tolerance
 extern NSString *const MTPKeySearchSortMode;          // NSInteger MTPSortMode
 extern NSString *const MTPKeySearchFilterState;       // NSDictionary
 
@@ -125,6 +126,10 @@ Class _Nullable MTPClassWithSelectors(NSString *className, NSArray<NSString *> *
 NSString *MTPResponderChainDescription(id _Nullable responder);
 
 UIViewController *_Nullable MTPTopViewController(void);
+
+/// An SF Symbol centered on a fixed 24 x 24 pt canvas. Symbols differ in width,
+/// which would otherwise shift the text of each row by a different amount.
+UIImage *_Nullable MTPRowIcon(NSString *symbol);
 void MTPToast(NSString *message);
 
 NS_ASSUME_NONNULL_END

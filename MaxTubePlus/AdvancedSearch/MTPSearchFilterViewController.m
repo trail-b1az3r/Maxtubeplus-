@@ -169,7 +169,7 @@ typedef NS_ENUM(NSInteger, MTPSection) {
         case MTPSectionDuration: return 1;
         case MTPSectionLikes: return 1;
         case MTPSectionDate: return 3;
-        case MTPSectionMatching: return 2;
+        case MTPSectionMatching: return 3;
         case MTPSectionTopics: return 1 + (NSInteger)(_state.includeTerms.count + _state.excludeTerms.count);
         case MTPSectionBans: return 1 + (NSInteger)[MTPBanStore shared].creators.count;
         case MTPSectionModes: return 2;
@@ -198,7 +198,7 @@ typedef NS_ENUM(NSInteger, MTPSection) {
         case MTPSectionSort: return @"Recency asks YouTube to sort by upload date; your filters are sent along with it. Tap Apply to search again with these settings.";
         case MTPSectionLikes: return @"Search results don't include like counts, so they are looked up from the Return YouTube Dislike API (returnyoutubedislikeapi.com). Results are shown until their count is known.";
         case MTPSectionDate: return @"YouTube narrows results to the nearest server bucket (hour/day/week/month/year); MaxTubePlus then applies the exact range using the upload age shown on each result (English UI labels).";
-        case MTPSectionMatching: return @"Flexible dates: upload-date and recency filters keep results that are close to the range (YouTube only shows rough ages like \"1 year ago\"). Loose names: topics, tags, banned names and commented-video search ignore upper/lower case and tolerate small typos.";
+        case MTPSectionMatching: return @"Flexible dates: upload-date and recency filters keep results that are close to the range (YouTube only shows rough ages like \"1 year ago\"). Match case and Exact spelling apply separately to topics and commented-video search; with both off, case is ignored and small typos still match. Match case also applies to banned creators' names. #tags and @handles always ignore case.";
         case MTPSectionTopics: return @"Results must mention at least one included topic and none of the excluded ones (title, description snippet, #hashtags). Start a #tag to match whole hashtags. Tap a topic to search for it or remove it; with no search open, Apply searches your topics.";
         case MTPSectionBans: return @"Everything from a banned creator — videos, Shorts and posts — is hidden in Home, Shorts, Search, Subscriptions and Watch next, and the next item takes its place. Their own channel page still opens. Tap a creator to unban.";
         case MTPSectionModes: return @"Commented videos searches comments imported from Google Takeout — including videos that are not in your watch history.";
@@ -287,8 +287,8 @@ typedef NS_ENUM(NSInteger, MTPSection) {
             break;
         }
         case MTPSectionMatching: {
-            NSString *key = indexPath.row == 0 ? MTPKeySearchFlexibleDates : MTPKeySearchLooseNames;
-            cell.textLabel.text = indexPath.row == 0 ? @"Flexible dates (don't require exact dates)" : @"Loose names (don't require exact names)";
+            NSString *key = @[MTPKeySearchFlexibleDates, MTPKeySearchMatchCase, MTPKeySearchExactSpelling][indexPath.row];
+            cell.textLabel.text = @[@"Flexible dates", @"Match case", @"Exact spelling"][indexPath.row];
             cell.textLabel.numberOfLines = 0;
             UISwitch *toggle = [UISwitch new];
             toggle.on = [MTPPrefs boolForKey:key];
@@ -313,10 +313,14 @@ typedef NS_ENUM(NSInteger, MTPSection) {
                 UIButton *add = [UIButton buttonWithType:UIButtonTypeSystem];
                 [add setTitle:@"Add" forState:UIControlStateNormal];
                 [add addTarget:self action:@selector(addTerm) forControlEvents:UIControlEventTouchUpInside];
-                UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[_termField, _termMode, add]];
-                row.spacing = 8;
-                [_termMode setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
                 [add setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+                [add setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+                UIStackView *input = [[UIStackView alloc] initWithArrangedSubviews:@[_termField, add]];
+                input.spacing = 8;
+                // Include/Exclude gets its own line: beside the field, a phone is too narrow for both.
+                UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[input, _termMode]];
+                row.axis = UILayoutConstraintAxisVertical;
+                row.spacing = 10;
                 [self embed:row in:cell];
             } else {
                 NSInteger i = indexPath.row - 1;
@@ -324,7 +328,7 @@ typedef NS_ENUM(NSInteger, MTPSection) {
                 NSString *term = exclude ? _state.excludeTerms[i - _state.includeTerms.count] : _state.includeTerms[i];
                 cell.textLabel.text = term;
                 cell.detailTextLabel.text = exclude ? @"Excluded" : @"Included";
-                cell.imageView.image = [UIImage systemImageNamed:exclude ? @"minus.circle" : ([term hasPrefix:@"#"] ? @"number" : @"plus.circle")];
+                cell.imageView.image = MTPRowIcon(exclude ? @"minus.circle" : ([term hasPrefix:@"#"] ? @"number" : @"plus.circle"));
                 cell.imageView.tintColor = exclude ? [UIColor systemRedColor] : [UIColor systemGreenColor];
             }
             break;
@@ -352,7 +356,7 @@ typedef NS_ENUM(NSInteger, MTPSection) {
                 MTPBannedCreator *creator = [MTPBanStore shared].creators[indexPath.row - 1];
                 cell.textLabel.text = creator.displayName;
                 cell.detailTextLabel.text = creator.channelID ?: (creator.resolveError ?: @"Looking up…");
-                cell.imageView.image = [UIImage systemImageNamed:@"nosign"];
+                cell.imageView.image = MTPRowIcon(@"nosign");
                 cell.imageView.tintColor = [UIColor systemRedColor];
             }
             break;

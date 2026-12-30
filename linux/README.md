@@ -26,7 +26,7 @@ install with `sudo pacman -U maxtubeplus-desktop-*.pkg.tar.zst`.
 
 | Feature | Desktop behaviour |
 |---|---|
-| Advanced search | Filters for duration range, minimum likes (Return YouTube Dislike), upload date, recency, topics and `#tags` (include or exclude), flexible dates, loose names, and relevance or recency sort. Filters are sent to YouTube's own search, and the exact bounds are then applied to each result. |
+| Advanced search | Filters for duration range, minimum likes (Return YouTube Dislike), upload date, recency, topics and `#tags` (include or exclude), flexible dates, separate match-case and exact-spelling switches, and relevance or recency sort. Filters are sent to YouTube's own search, and the exact bounds are then applied to each result. |
 | Banned creators | Add an `@handle` and everything from that creator is hidden in Search and Subscriptions. The handle is resolved to a channel ID and name. |
 | DeArrow | Community titles and thumbnails, cached on disk. When a video has no submission, the original is kept. WebP thumbnails need `webp-pixbuf-loader`. |
 | Background downloads | Downloads run through yt-dlp. You can pause, resume, cancel, retry with back-off, and pick quality or audio-only. They keep going when the window is closed, unfinished ones resume on the next start, and you get desktop notifications and a storage view. |

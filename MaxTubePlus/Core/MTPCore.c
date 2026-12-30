@@ -517,10 +517,14 @@ bool mtp_pb_contains_string_field_ci(const uint8_t *bytes, size_t length, const 
     return pb_field(bytes, length, value, valueLength, true);
 }
 
-bool mtp_ci_contains(const uint8_t *h, size_t length, const char *needle, size_t n) {
+static bool contains(const uint8_t *h, size_t length, const char *needle, size_t n, bool ci) {
     if (!h || !needle || n == 0 || n > length) return false;
-    for (size_t i = 0; i + n <= length; i++) if (bytes_equal(h + i, needle, n, true)) return true;
+    for (size_t i = 0; i + n <= length; i++) if (bytes_equal(h + i, needle, n, ci)) return true;
     return false;
+}
+
+bool mtp_ci_contains(const uint8_t *h, size_t length, const char *needle, size_t n) {
+    return contains(h, length, needle, n, true);
 }
 
 static bool is_word_byte(uint8_t ch) {
@@ -549,31 +553,42 @@ int mtp_fuzzy_budget(size_t n) {
     return 2;
 }
 
-bool mtp_fuzzy_contains(const uint8_t *h, size_t length, const char *needle, size_t n, int maxEdits) {
-    if (!h || !needle || n == 0) return false;
-    if (maxEdits <= 0 || n > 64) return mtp_ci_contains(h, length, needle, n);
-    // Approximate substring match (Sellers) with optimal-string-alignment
-    // distance: insertions, deletions, substitutions and swapped adjacent
-    // letters each cost 1 edit. O(length * n).
+/// Fewest edits between `needle` (1 to 64 bytes) and any substring of `h`.
+/// Approximate substring match (Sellers) with optimal-string-alignment
+/// distance: insertions, deletions, substitutions and swapped adjacent
+/// letters each cost 1 edit. O(length * n).
+static int substring_distance(const uint8_t *h, size_t length, const char *needle, size_t n, bool ci) {
     int prev2[65], prev[65], cur[65];
     for (size_t j = 0; j <= n; j++) prev[j] = prev2[j] = (int)j;
-    for (size_t i = 0; i < length; i++) {
-        int hc = fold(h[i]);
+    int fewest = (int)n;
+    for (size_t i = 0; i < length && fewest > 0; i++) {
+        int hc = ci ? fold(h[i]) : h[i];
+        int hp = i == 0 ? -1 : ci ? fold(h[i - 1]) : h[i - 1];
         cur[0] = 0; // a match may start anywhere
         for (size_t j = 1; j <= n; j++) {
-            int nc = fold((unsigned char)needle[j - 1]);
+            int nc = (unsigned char)needle[j - 1];
+            int np = j > 1 ? (unsigned char)needle[j - 2] : -2;
+            if (ci) { nc = fold(nc); np = fold(np); }
             int best = prev[j - 1] + (hc == nc ? 0 : 1);
             if (prev[j] + 1 < best) best = prev[j] + 1;
             if (cur[j - 1] + 1 < best) best = cur[j - 1] + 1;
-            if (i > 0 && j > 1 && hc == fold((unsigned char)needle[j - 2]) && fold(h[i - 1]) == nc && prev2[j - 2] + 1 < best)
-                best = prev2[j - 2] + 1;
+            if (hc == np && hp == nc && prev2[j - 2] + 1 < best) best = prev2[j - 2] + 1;
             cur[j] = best;
         }
-        if (cur[n] <= maxEdits) return true;
+        if (cur[n] < fewest) fewest = cur[n];
         memcpy(prev2, prev, sizeof(prev));
         memcpy(prev, cur, sizeof(cur));
     }
-    return false;
+    return fewest;
+}
+
+bool mtp_text_contains(const uint8_t *h, size_t length, const char *needle, size_t n, int maxEdits, bool matchCase) {
+    if (!h || !needle || n == 0) return false;
+    if (maxEdits <= 0 || n > 64) return contains(h, length, needle, n, !matchCase);
+    int edits = substring_distance(h, length, needle, n, true);
+    if (edits > maxEdits) return false;
+    // Wrong case is not a typo: matching case must not cost extra edits.
+    return !matchCase || substring_distance(h, length, needle, n, false) == edits;
 }
 
 bool mtp_pb_contains_string_field(const uint8_t *bytes, size_t length, const char *value, size_t valueLength) {

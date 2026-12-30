@@ -124,24 +124,19 @@ static MTPSurface ClassifyController(UIViewController *controller) {
     ((void (*)(id, SEL, id))objc_msgSend)(action, setter, wrapped);
 }
 
-+ (id)makeSheetActionWithTitle:(NSString *)title iconType:(int)iconType handler:(void (^)(void))handler {
++ (id)makeSheetActionWithTitle:(NSString *)title symbol:(NSString *)symbol handler:(void (^)(void))handler {
     Class actionClass = NSClassFromString(@"YTActionSheetAction");
     void (^block)(id) = ^(id sender) { handler(); };
-    UIImage *image = nil;
-    Class iconClass = NSClassFromString(@"YTIIcon");
-    if (iconClass && iconType > 0) {
-        id icon = [iconClass new];
-        SEL setType = NSSelectorFromString(@"setIconType:");
-        SEL imageSel = NSSelectorFromString(@"iconImageWithColor:");
-        if ([icon respondsToSelector:setType] && [icon respondsToSelector:imageSel]) {
-            ((void (*)(id, SEL, int))objc_msgSend)(icon, setType, iconType);
-            image = ((id (*)(id, SEL, id))objc_msgSend)(icon, imageSel, [UIColor labelColor]);
-        }
-    }
+    UIImage *image = MTPRowIcon(symbol);
+    // The constructor YouTube's own menu rows use (21.47.6). It creates the row's button; YouTube applies its
+    // insets and font to that button, so rows made any other way are out of line with the rest of the menu.
+    SEL row = NSSelectorFromString(@"actionWithTitle:iconImage:secondaryIconImage:accessibilityIdentifier:handler:");
+    if ([actionClass respondsToSelector:row])
+        return ((id (*)(id, SEL, id, id, id, id, id))objc_msgSend)(actionClass, row, title, image, nil, nil, block);
     SEL withIcon = NSSelectorFromString(@"actionWithTitle:iconImage:style:handler:");
-    SEL plain = NSSelectorFromString(@"actionWithTitle:style:handler:");
     if (image && [actionClass respondsToSelector:withIcon])
         return ((id (*)(id, SEL, id, id, NSInteger, id))objc_msgSend)(actionClass, withIcon, title, image, 0, block);
+    SEL plain = NSSelectorFromString(@"actionWithTitle:style:handler:");
     if ([actionClass respondsToSelector:plain])
         return ((id (*)(id, SEL, id, NSInteger, id))objc_msgSend)(actionClass, plain, title, 0, block);
     return nil;
@@ -172,6 +167,29 @@ static void CollectFromView(UIView *view, NSMutableArray *texts, int depth) {
 static void OnVideoID(const char *videoID, void *context) {
     NSMutableArray *ids = (__bridge NSMutableArray *)context;
     [ids addObject:@(videoID)];
+}
+
+/// YouTube uses the same sheets for ⋯ menus and for pickers (speed, quality, captions, playlists, sorting...).
+/// Only ⋯ menus are about a video: they belong to YTMenuController or come from an Elements command.
+static BOOL IsItemMenu(id sheet) {
+    for (NSString *name in @[@"YTElementsDefaultSheetController", @"YTElementsActionSheetController"]) {
+        Class cls = NSClassFromString(name);
+        if (cls && [sheet isKindOfClass:cls]) return YES;
+    }
+    Class menu = NSClassFromString(@"YTMenuController");
+    return menu && [Send0(sheet, @"delegate") isKindOfClass:menu];
+}
+
+/// YES in the Shorts player itself, not in the comments or other panels over it.
+static BOOL IsInShortsPlayer(UIView *view) {
+    BOOL shorts = NO;
+    for (UIResponder *r = view; r; r = r.nextResponder) {
+        NSString *name = NSStringFromClass([r class]);
+        for (NSString *panel in @[@"EngagementPanel", @"Comment", @"LiveChat"])
+            if ([name containsString:panel]) return NO;
+        if ([name hasPrefix:@"YTReelPlayerViewController"]) shorts = YES;
+    }
+    return shorts;
 }
 
 static MTPItemContext *ContextFromSourceView(UIView *view) {
@@ -214,7 +232,7 @@ static MTPItemContext *ContextFromSourceView(UIView *view) {
     }
 
     UIViewController *player = gPlayer;
-    if (!context.videoID && player.isViewLoaded && view && [view isDescendantOfView:player.view]) {
+    if (!context.videoID && player.isViewLoaded && view && ([view isDescendantOfView:player.view] || IsInShortsPlayer(view))) {
         context.fromPlayer = YES;
         context.videoID = [MTPContext currentVideoID];
         context.channelID = [MTPContext currentChannelID];
@@ -237,7 +255,13 @@ static void RunDecorators(id sheet, UIView *view) {
     NSArray *decorators;
     @synchronized (gDecorators) { decorators = [gDecorators copy]; }
     if (decorators.count == 0) return;
-    MTPItemContext *context = ContextFromSourceView(view);
+    // Since 21.4x most sheets are presented from a view controller; the sheet remembers the view that opened it.
+    if (!view) view = Send0(sheet, @"sourceView");
+    MTPItemContext *context = ContextFromSourceView([view isKindOfClass:[UIView class]] ? view : nil);
+    if (!IsItemMenu(sheet)) {
+        context.videoID = context.channelID = context.channelName = nil;
+        context.fromPlayer = NO;
+    }
     if ([MTPPrefs boolForKey:MTPKeyDebugLogging]) MTPLog(@"sheet %@ for %@", NSStringFromClass([sheet class]), context);
     for (MTPSheetDecorator decorator in decorators) {
         @try { decorator(sheet, context); } @catch (NSException *e) { MTPLog(@"sheet decorator failed: %@", e); }

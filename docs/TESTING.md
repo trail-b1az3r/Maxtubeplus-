@@ -54,7 +54,7 @@ Also check:
 
 ### Topics, tags and bans
 
-- **Topics:** add an included topic, then search. Only results mentioning it remain. Add an excluded topic and its results disappear. With *Loose names* on, a one-letter typo still matches.
+- **Topics:** add an included topic, then search. Only results mentioning it remain. Add an excluded topic and its results disappear. A one-letter typo and different upper/lower case still match. *Exact spelling* stops only the typo and *Match case* only the case.
 - **Tags:** `#tag` terms match whole hashtags. "Open hashtag page" opens YouTube's hashtag feed.
 - **Bans:** ban an `@handle`. The handle resolves to a name and channel ID in the list, and their videos, Shorts and posts vanish from Home, Search and Subscriptions. The Shorts player skips them. Their channel page still opens. Unban restores everything.
 - **Flexible dates:** "This week" with *Flexible dates* keeps an 8-day-old video, and the strict setting hides it.
@@ -85,7 +85,8 @@ Checked off-device (2026-12-21): the parser on live descriptions, and the audio 
 ### Other modules
 
 - **Downloads:**
-  - Queue a video from the watch page's ⋯ menu.
+  - Queue a video from the player's settings menu, the Shorts ⋯ menu, or the ⋯ of the playing video's own thumbnail.
+  - The action must not appear in speed, quality, caption, audio track, playlist, sort, comment or other videos' menus.
   - Background the app, then terminate it from the app switcher while it runs. On relaunch the download should be recovered.
   - Check pause, resume, cancel and retry.
   - Wait more than 6 hours so the stream link expires, then confirm the 403 message appears.
