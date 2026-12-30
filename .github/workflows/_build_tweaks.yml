@@ -118,10 +118,11 @@ on:
         required: false
         default: ""
 
-      tweak_url:
-        type: string
+    # A secret, not an input: GitHub prints the inputs of a reusable workflow in the log.
+    secrets:
+      TWEAK_URL:
+        description: "URL of a YouTube Plus deb to use instead of tweak_version"
         required: false
-        default: ""
 
 jobs:
   build-tweaks:
@@ -202,9 +203,12 @@ jobs:
           wget "https://files.catbox.moe/tlaxxn.deb" --no-verbose -O maxtubeinfos.deb
 
       - name: Download YouTube Plus (by URL)
-        if: ${{ inputs.tweak_url != '' }}
+        env:
+          TWEAK_URL: ${{ secrets.TWEAK_URL }}
         run: |
-          wget "${{ inputs.tweak_url }}" --no-verbose -O ytplus.deb
+          [ -n "$TWEAK_URL" ] || exit 0
+          # curl: wget also prints the links it is redirected to.
+          curl -fsSL --retry 3 -o ytplus.deb "$TWEAK_URL"
           file_type=$(file --mime-type -b ytplus.deb)
           if [[ "$file_type" != "application/vnd.debian.binary-package" ]]; then
             echo "::error::Validation failed: The file is not a valid DEB file. Detected type: $file_type."

@@ -12,6 +12,7 @@ Tests/run_tests.sh || err "core unit tests failed"
 echo "== IPA tool tests"
 python3 -I Tests/test_ipa_tool.py || err "ipa_tool tests failed"
 python3 -I Tests/test_fetch_ipa.py || err "fetch_ipa tests failed"
+python3 -I Tests/test_workflow_links.py || err "workflow link tests failed"
 
 echo "== Linux desktop app tests (logic only; no GTK needed)"
 make -s -C linux test PYTHON=python3 >/dev/null 2>&1 || { make -C linux test PYTHON=python3; err "linux desktop tests failed"; }
@@ -62,6 +63,8 @@ for path in sys.argv[1:]:
         bad = 1
 sys.exit(bad)
 PY
+  echo "== Workflows never print IPA or tweak links"
+  python3 scripts/check_workflow_links.py .github/workflows/*.yml || err "a link input would show up in the log"
 else
   echo "(PyYAML not installed; skipped)"
 fi
