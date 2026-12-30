@@ -75,17 +75,16 @@ on:
        required: true
        default: false
 
-      enable_ytpf:
-       description: "Integrate YTPlaybackFix (MaxTube)"
-       type: boolean
+      # One menu, not two checkboxes: GitHub rejects a workflow with more than 25 inputs.
+      ytpf_version:
+       description: "Integrate YTPlaybackFix (MaxTube); beta is at your own risk"
+       type: choice
        required: true
-       default: false
-
-      enable_ytpfBETA:
-       description: "Integrate my YTPlaybackFix but latest beta version, at your own risk... (MaxTube)"
-       type: boolean
-       required: true
-       default: false
+       default: "off"
+       options:
+         - "off"
+         - "release"
+         - "beta"
 
       enable_ycq:
        description: "Integrate YouChooseQuality (MaxTube)"
@@ -180,8 +179,8 @@ jobs:
       enable_ytlcm: ${{ inputs.enable_ytlcm }}
       enable_VolumeBoostYT: ${{ inputs.enable_VolumeBoostYT }}
       enable_YouGetCaption: ${{ inputs.enable_YouGetCaption }}
-      enable_ytpf: ${{ inputs.enable_ytpf }}
-      enable_ytpfBETA: ${{ inputs.enable_ytpfBETA }}
+      enable_ytpf: ${{ inputs.ytpf_version == 'release' }}
+      enable_ytpfBETA: ${{ inputs.ytpf_version == 'beta' }}
       enable_ycq: ${{ inputs.enable_ycq }}
       enable_ys: ${{ inputs.enable_ys }}
       enable_youloop: ${{ inputs.enable_youloop }}
@@ -198,7 +197,7 @@ jobs:
       - name: Hide sensitive inputs
         uses: levibostian/action-hide-sensitive-inputs@v1
         with:
-          exclude_inputs: bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,enable_ytpf,enable_ytpfBETA,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_maxtubeplus,allow_other_version,enable_ytgifbar,tweak_version
+          exclude_inputs: bundle_id,display_name,enable_demc,enable_ryd,enable_ytabc,enable_youpip,enable_yq,enable_ytuhd,enable_ytweaks,enable_gonerino,enable_youspeed,enable_ytlcm,enable_VolumeBoostYT,enable_YouGetCaption,ytpf_version,enable_ycq,enable_ys,enable_youloop,enable_youmute,enable_ytlocalqueue,enable_maxtubeplus,allow_other_version,enable_ytgifbar,tweak_version
 
   package:
     needs: [build-tweaks, hide-inputs]
@@ -210,7 +209,7 @@ jobs:
       display_name: ${{ inputs.display_name }}
       bundle_id: ${{ inputs.bundle_id }}
       enable_maxtubeplus: ${{ inputs.enable_maxtubeplus }}
-      maxtubeplus_extras: ${{ inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_VolumeBoostYT || inputs.enable_YouGetCaption || inputs.enable_ytpf || inputs.enable_ytpfBETA || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute || inputs.enable_ytlocalqueue || inputs.enable_ytgifbar }}
+      maxtubeplus_extras: ${{ inputs.enable_ytweaks || inputs.enable_gonerino || inputs.enable_youspeed || inputs.enable_ytlcm || inputs.enable_VolumeBoostYT || inputs.enable_YouGetCaption || inputs.ytpf_version != 'off' || inputs.enable_ycq || inputs.enable_ys || inputs.enable_youloop || inputs.enable_youmute || inputs.enable_ytlocalqueue || inputs.enable_ytgifbar }}
       allow_other_version: ${{ inputs.allow_other_version }}
     secrets:
       IPA_URL: ${{ inputs.ipa_url }}

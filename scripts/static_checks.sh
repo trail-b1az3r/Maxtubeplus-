@@ -48,6 +48,20 @@ if git grep -qE 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY' -- . ':!scripts/static_c
 echo "== Workflow YAML parses"
 if python3 -c 'import yaml' 2>/dev/null; then
   for f in .github/workflows/*.yml; do python3 -c "import sys,yaml; yaml.safe_load(open(sys.argv[1]))" "$f" || err "invalid YAML: $f"; done
+  echo "== Workflow forms have at most 25 inputs (GitHub rejects more)"
+  python3 - .github/workflows/*.yml <<'PY' || err "too many workflow_dispatch inputs"
+import sys, yaml
+bad = 0
+for path in sys.argv[1:]:
+    data = yaml.safe_load(open(path))
+    on = data.get(True, data.get("on"))
+    dispatch = on.get("workflow_dispatch") if isinstance(on, dict) else None
+    count = len((dispatch or {}).get("inputs") or {})
+    if count > 25:
+        print(f"{path}: {count} inputs")
+        bad = 1
+sys.exit(bad)
+PY
 else
   echo "(PyYAML not installed; skipped)"
 fi
