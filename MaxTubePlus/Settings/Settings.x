@@ -53,12 +53,16 @@ static id MakeItem(NSString *title, NSString *subtitle, BOOL (^select)(id cell, 
 %end
 
 // Category placement. Current YouTube builds the settings list from groups;
-// a category only appears if some group lists it:
-//  * MaxTube builds usually include YouGroupSettings, which adds a "Tweaks"
-//    group backed by the mutable array +[YTSettingsGroupData tweaks]. Tweaks
-//    must add their category ID to that array (YTPlus/RYD are pre-listed).
-//  * Without it, the category is added to YouTube's first group (type 1) via
-//    -orderedCategoriesForGroupType: (current) and -orderedCategories (older).
+// a category only appears if some group lists it. Depending on the build:
+//  * MaxTubeSections (in every MaxTube build since YouTube 21.47) adds its own
+//    groups with a fixed list of tweaks and makes +[YTSettingsGroupData tweaks]
+//    return a new copy on each call, so adding to that array has no effect.
+//    MaxTubePlus adds itself to its "MaxTube Extras Tweaks" group.
+//  * YouGroupSettings alone adds a "Tweaks" group backed by that array.
+//  * Without either, YouTube's own first group is used.
+// The group is chosen by mtp_settings_group() once all tweaks have their hooks.
+static NSUInteger gSettingsGroup; // 0 = listed by YouGroupSettings
+
 static BOOL RegisterWithYouGroupSettings(void) {
     Class groupData = objc_getClass("YTSettingsGroupData");
     SEL tweaksSel = NSSelectorFromString(@"tweaks");
@@ -68,13 +72,26 @@ static BOOL RegisterWithYouGroupSettings(void) {
     @synchronized (tweaks) {
         if (![tweaks containsObject:@(MTPSettingsCategory)]) [tweaks insertObject:@(MTPSettingsCategory) atIndex:0];
     }
-    return YES;
+    // Ask again: the array may have been a copy.
+    return [((id (*)(id, SEL))objc_msgSend)(groupData, tweaksSel) containsObject:@(MTPSettingsCategory)];
+}
+
+static NSUInteger ChooseSettingsGroup(void) {
+    BOOL listed = RegisterWithYouGroupSettings();
+    Class presentation = objc_getClass("YTAppSettingsGroupPresentationData");
+    SEL groupsSel = NSSelectorFromString(@"orderedGroups");
+    NSArray *groups = [presentation respondsToSelector:groupsSel] ? ((id (*)(id, SEL))objc_msgSend)(presentation, groupsSel) : nil;
+    unsigned long types[64];
+    size_t count = 0;
+    for (id group in groups) {
+        if (count < 64 && [group respondsToSelector:@selector(type)]) types[count++] = [(YTSettingsGroupData *)group type];
+    }
+    return mtp_settings_group(types, count, listed);
 }
 
 static NSArray *AddCategory(NSArray *categories, NSUInteger groupType) {
-    if (RegisterWithYouGroupSettings()) return categories; // YouGroupSettings lists it
-    if (groupType != 1 || ![categories isKindOfClass:[NSArray class]] || [categories containsObject:@(MTPSettingsCategory)]) return categories;
-    NSMutableArray *mutableCategories = [categories mutableCopy];
+    if (gSettingsGroup == 0 || groupType != gSettingsGroup || [categories containsObject:@(MTPSettingsCategory)]) return categories;
+    NSMutableArray *mutableCategories = categories ? [categories mutableCopy] : [NSMutableArray array];
     [mutableCategories insertObject:@(MTPSettingsCategory) atIndex:0];
     return mutableCategories;
 }
@@ -155,15 +172,21 @@ void MTPInstallSettings(void) {
     }
     %init(Settings);
     %init(SettingsItems);
-    NSMutableArray *paths = [NSMutableArray array];
-    if (MTPClassWithSelectors(@"YTSettingsGroupData", @[@"orderedCategoriesForGroupType:"])) { %init(SettingsGroupsByType); [paths addObject:@"groups"]; }
-    if (MTPClassWithSelectors(@"YTSettingsGroupData", @[@"orderedCategories"])) { %init(SettingsGroupsLegacy); [paths addObject:@"legacy groups"]; }
-    // YouGroupSettings may load after MaxTubePlus; register again once launched.
-    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(NSNotification *note) {
-        BOOL ygs = RegisterWithYouGroupSettings();
-        [compat setStatus:[NSString stringWithFormat:@"Section registered (%@%@); also youtube://maxtubeplus", [paths componentsJoinedByString:@", "], ygs ? @", YouGroupSettings Tweaks group" : @""] forModule:MTPModuleSettings];
+    // MaxTubeSections installs its hooks from a block it queues on the main queue while loading. Queue ours after
+    // it: the hook installed last sees the final list, and earlier ones would be ignored for its groups.
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidFinishLaunchingNotification object:nil queue:nil usingBlock:^(NSNotification *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+            @try { gSettingsGroup = ChooseSettingsGroup(); } @catch (NSException *e) { gSettingsGroup = MTP_GROUP_YOUTUBE_FIRST; MTPLog(@"settings: %@", e); }
+            BOOL byType = NO, legacy = NO;
+            if (MTPClassWithSelectors(@"YTSettingsGroupData", @[@"orderedCategoriesForGroupType:"])) { %init(SettingsGroupsByType); byType = YES; }
+            if (MTPClassWithSelectors(@"YTSettingsGroupData", @[@"orderedCategories"])) { %init(SettingsGroupsLegacy); legacy = YES; }
+            NSString *place = gSettingsGroup == MTP_GROUP_MAXTUBE_EXTRAS ? @"MaxTube Extras Tweaks"
+                : (gSettingsGroup == 0 || gSettingsGroup == MTP_GROUP_TWEAKS) ? @"Tweaks" : @"YouTube's first group";
+            MTPLog(@"settings: listed in %@", place);
+            [compat setStatus:[NSString stringWithFormat:@"Section registered (%@%@); also youtube://maxtubeplus", place, byType || legacy ? @"" : @", no groups"] forModule:MTPModuleSettings];
+        });
     }];
     extern void MTPRegisterSettingsURL(void);
     MTPRegisterSettingsURL();
-    [compat setStatus:[NSString stringWithFormat:@"Section registered (%@)", [paths componentsJoinedByString:@", "]] forModule:MTPModuleSettings];
+    [compat setStatus:@"Section registered" forModule:MTPModuleSettings];
 }

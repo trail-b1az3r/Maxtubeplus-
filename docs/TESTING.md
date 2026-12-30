@@ -79,7 +79,7 @@ Checked off-device (2026-12-21): the parser on live descriptions, and the audio 
 
 ### Settings
 
-- Settings › MaxTubePlus appears (in the "Tweaks" group when YouGroupSettings is present, otherwise in YouTube's first group).
+- Settings › MaxTubePlus appears (first under "MaxTube Extras Tweaks" in current MaxTube builds, in "Tweaks" with only YouGroupSettings, otherwise in YouTube's first group).
 - `youtube://maxtubeplus` opened from Safari shows the MaxTubePlus settings even if the section is missing.
 
 ### Other modules

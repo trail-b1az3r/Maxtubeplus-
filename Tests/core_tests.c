@@ -288,6 +288,20 @@ static void test_text_matching(void) {
     CHECK(!mtp_pb_contains_string_field(pb, sizeof(pb), "mrbeast", 7));
 }
 
+static void test_settings_group(void) {
+    const unsigned long plain[] = {1, 2, 3}, ygs[] = {MTP_GROUP_TWEAKS, 1, 2};
+    const unsigned long sections[] = {0x6d74696e, MTP_GROUP_MAXTUBE_EXTRAS, 0x6d747071, MTP_GROUP_TWEAKS, 1};
+    const unsigned long renumbered[] = {7, 8};
+    CHECK(mtp_settings_group(plain, 3, false) == 1);
+    CHECK(mtp_settings_group(ygs, 3, true) == 0);                 // YouGroupSettings lists it
+    CHECK(mtp_settings_group(ygs, 3, false) == MTP_GROUP_TWEAKS); // its list was only a copy
+    // MaxTubeSections hands out copies of the list, so the group must be used either way.
+    CHECK(mtp_settings_group(sections, 5, false) == MTP_GROUP_MAXTUBE_EXTRAS);
+    CHECK(mtp_settings_group(sections, 5, true) == MTP_GROUP_MAXTUBE_EXTRAS);
+    CHECK(mtp_settings_group(renumbered, 2, false) == 7);
+    CHECK(mtp_settings_group(NULL, 0, false) == 1);
+}
+
 static void test_flexible_dates(void) {
     long long now = 1700000000;
     MTPSearchFilter f;
@@ -418,6 +432,7 @@ int main(void) {
     test_songs();
     test_fingerprints();
     test_text_matching();
+    test_settings_group();
     test_flexible_dates();
     test_protobuf();
     test_versions();
