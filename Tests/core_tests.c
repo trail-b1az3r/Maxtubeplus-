@@ -372,6 +372,20 @@ static void test_songs(void) {
     // Not songs.
     CHECK(parse_songs("0:00 Intro\n0:45 The Big Mistake\nArtlist - https://artlist.io/\nInstagram: https://instagram.com/x\n"
                       "Listen to our playlist https://open.spotify.com/playlist/1", "0:00 Intro", s) == 0);
+    // "Music:" with a link names a page, not the chapters below it (from a real video).
+    CHECK(parse_songs("Music: https://pastebin.com/7xPuWuJA\n\nIntro 0:00\nThe Rabbit Hole Begins 0:48\nCharacter Videos 4:56\n"
+                      "YouTube 27:20\nMusic 31:45\nChuck 33:31", "0:00 Intro\n0:48 The Rabbit Hole Begins", s) == 0);
+    CHECK(parse_songs("Music: https://pastebin.com/x\nIntro 0:00\nReligion 10:01", NULL, s) == 0);
+    CHECK(parse_songs("My music: https://example.com\n0:00 Intro\n1:00 Religion", NULL, s) == 0);
+    CHECK(parse_songs("Music from Artlist\n\n0:00 Intro\n1:00 Religion", NULL, s) == 0);
+    // Songs listed without times, then the chapters.
+    CHECK(parse_songs("Music:\nTobu - Hope\nLensko - Cetus\n\n0:00 Intro\n1:00 Religion", NULL, s) == 0);
+    CHECK(parse_songs("Songs used:\nTobu - Hope\n\n0:00 Intro\n1:00 Religion", NULL, s) == 0);
+    // Still songs: timed lists under a heading, with or without gaps.
+    CHECK(parse_songs("Music:\n\n0:00 A - One\n\n3:20 B - Two", NULL, s) == 2);
+    CHECK(parse_songs("Songs\n\n0:00 One\n3:20 Two", NULL, s) == 2);
+    CHECK(parse_songs("Tracklist: https://example.com/list\n0:00 One\n3:20 Two", NULL, s) == 2);
+    CHECK(parse_songs("Music: https://pastebin.com/x\n0:00 Intro\n1:05 Tobu - Hope https://open.spotify.com/track/a\n4:30 End", NULL, s) == 1);
     CHECK(parse_songs("", "", s) == 0);
     CHECK(mtp_songs_parse(NULL, NULL, s, 16) == 0);
     CHECK(mtp_songs_parse("Tracklist:\n0:00 A - One\n3:20 B - Two", NULL, s, 1) == 1);

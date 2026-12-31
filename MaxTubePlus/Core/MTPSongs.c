@@ -186,12 +186,14 @@ static bool generic_label(const char *text) {
     return true;
 }
 
-static bool is_music_heading(const char *text) {
+/// `exact`: the text can only mean a list of songs ("Tracklist"), not music in general.
+static bool is_music_heading(const char *text, bool *exact_match) {
+    *exact_match = false;
     static const char *const exact[] = {"tracklist", "track list", "tracklisting", "song list", "music list", "setlist", "songs used", "music used", "songs in this"};
     static const char *const loose[] = {"tracks", "songs", "music", "soundtrack", "playlist"};
     size_t length = strlen(text);
     if (length == 0 || length > 60) return false;
-    for (size_t i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) if (ci_find(text, length, exact[i])) return true;
+    for (size_t i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) if (ci_find(text, length, exact[i])) return *exact_match = true;
     if (length > 24) return false; // "music" in a sentence is not a heading
     for (size_t i = 0; i < sizeof(loose) / sizeof(loose[0]); i++) if (ci_find(text, length, loose[i])) return true;
     return false;
@@ -243,7 +245,10 @@ static bool same_name(const char *a, const char *b) {
 static void parse_text(const char *text, bool chapters, EntryList *list) {
     char previous[MTP_SONG_TITLE_LEN] = "";
     int previousLine = -10, lineNumber = 0;
-    bool section = false;
+    bool section = false;     // below a music heading
+    // Below that heading, timestamps are songs. Often they are the video's own
+    // chapters instead, after a "Music: <link>" line or a list without times.
+    bool timedSongs = false, gapEnds = false, sawTimed = false;
     size_t first = list->count;
 
     for (const char *line = text; line && *line; lineNumber++) {
@@ -252,11 +257,13 @@ static void parse_text(const char *text, bool chapters, EntryList *list) {
         long start = -1, end = -1;
         char url[MTP_SONG_URL_LEN] = "";
         MTPLinkKind kind = MTPLinkOther;
+        bool hasLink = false;
         char label[MTP_SONG_TITLE_LEN * 2];
         size_t n = 0;
 
         for (size_t i = 0; i < length;) {
             if (ci_prefix(line + i, length - i, "http://") || ci_prefix(line + i, length - i, "https://")) {
+                hasLink = true;
                 size_t u = i;
                 while (u < length && !isspace((unsigned char)line[u])) u++;
                 size_t used = u - i;
@@ -309,15 +316,18 @@ static void parse_text(const char *text, bool chapters, EntryList *list) {
         bool blank = true;
         for (size_t i = 0; i < length && blank; i++) blank = isspace((unsigned char)line[i]);
 
+        bool exact = false;
         if (blank) {
-            // Nothing: links may follow after a gap only for credit lines (handled by distance).
+            // Links may follow after a gap only for credit lines (handled by distance).
+            if (gapEnds && !sawTimed) timedSongs = false;
         } else if (start >= 0) {
             Entry *entry = entry_add(list);
             if (!entry) return;
             entry->start = start;
             entry->end = end;
             entry->line = lineNumber;
-            entry->song = !chapters && (kind != MTPLinkOther || section || credit) && !(empty && kind == MTPLinkOther);
+            entry->song = !chapters && (kind != MTPLinkOther || timedSongs || credit) && !(empty && kind == MTPLinkOther);
+            sawTimed = true;
             copy_utf8(entry->title, sizeof(entry->title), label, strlen(label));
             if (kind != MTPLinkOther) memcpy(entry->url, url, sizeof(url));
         } else if (kind != MTPLinkOther) {
@@ -342,10 +352,18 @@ static void parse_text(const char *text, bool chapters, EntryList *list) {
             entry->credit = true;
             entry->line = lineNumber;
             copy_utf8(entry->title, sizeof(entry->title), label, strlen(label));
-        } else if (is_music_heading(label) || (credit && empty)) {
+        } else if (is_music_heading(label, &exact) || (credit && empty)) {
+            size_t used = length;
+            while (used > 0 && isspace((unsigned char)line[used - 1])) used--;
+            bool heading = exact || line[used - 1] == ':' || !strchr(label, ' ');
             section = true;
+            timedSongs = exact || !hasLink;
+            gapEnds = hasLink || !heading; // "Music from Artlist", then a gap: not a list
+            sawTimed = false;
         } else if (is_other_heading(line, length, label)) {
-            section = false;
+            section = timedSongs = false;
+        } else {
+            gapEnds = true;                // songs without times; a list after a gap is another one
         }
         if (!blank && start < 0 && kind == MTPLinkOther && !empty) {
             copy_utf8(previous, sizeof(previous), label, strlen(label));
