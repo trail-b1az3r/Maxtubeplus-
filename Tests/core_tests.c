@@ -372,9 +372,58 @@ static void test_songs(void) {
     // Not songs.
     CHECK(parse_songs("0:00 Intro\n0:45 The Big Mistake\nArtlist - https://artlist.io/\nInstagram: https://instagram.com/x\n"
                       "Listen to our playlist https://open.spotify.com/playlist/1", "0:00 Intro", s) == 0);
+    // "Music:" with a link names a page, not the chapters below it (from a real video).
+    CHECK(parse_songs("Music: https://pastebin.com/7xPuWuJA\n\nIntro 0:00\nThe Rabbit Hole Begins 0:48\nCharacter Videos 4:56\n"
+                      "YouTube 27:20\nMusic 31:45\nChuck 33:31", "0:00 Intro\n0:48 The Rabbit Hole Begins", s) == 0);
+    CHECK(parse_songs("Music: https://pastebin.com/x\nIntro 0:00\nReligion 10:01", NULL, s) == 0);
+    CHECK(parse_songs("My music: https://example.com\n0:00 Intro\n1:00 Religion", NULL, s) == 0);
+    CHECK(parse_songs("Music from Artlist\n\n0:00 Intro\n1:00 Religion", NULL, s) == 0);
+    // Songs listed without times, then the chapters.
+    CHECK(parse_songs("Music:\nTobu - Hope\nLensko - Cetus\n\n0:00 Intro\n1:00 Religion", NULL, s) == 0);
+    CHECK(parse_songs("Songs used:\nTobu - Hope\n\n0:00 Intro\n1:00 Religion", NULL, s) == 0);
+    // Still songs: timed lists under a heading, with or without gaps.
+    CHECK(parse_songs("Music:\n\n0:00 A - One\n\n3:20 B - Two", NULL, s) == 2);
+    CHECK(parse_songs("Songs\n\n0:00 One\n3:20 Two", NULL, s) == 2);
+    CHECK(parse_songs("Tracklist: https://example.com/list\n0:00 One\n3:20 Two", NULL, s) == 2);
+    CHECK(parse_songs("Music: https://pastebin.com/x\n0:00 Intro\n1:05 Tobu - Hope https://open.spotify.com/track/a\n4:30 End", NULL, s) == 1);
     CHECK(parse_songs("", "", s) == 0);
     CHECK(mtp_songs_parse(NULL, NULL, s, 16) == 0);
     CHECK(mtp_songs_parse("Tracklist:\n0:00 A - One\n3:20 B - Two", NULL, s, 1) == 1);
+}
+
+static void test_song_lists(void) {
+    char url[64];
+#define LINK(text) (mtp_song_list_link(text, url, sizeof(url)) ? url : "")
+    CHECK(strcmp(LINK("Hello\n\nMusic: https://pastebin.com/7xPuWuJA\n\nIntro 0:00"), "https://pastebin.com/raw/7xPuWuJA") == 0);
+    CHECK(strcmp(LINK("Songs used:\n\nhttps://www.pastebin.com/raw/7xPuWuJA."), "https://pastebin.com/raw/7xPuWuJA") == 0);
+    CHECK(LINK("My settings: https://pastebin.com/7xPuWuJA")[0] == 0);
+    CHECK(LINK("Music: Tobu\nMy settings:\nhttps://pastebin.com/7xPuWuJA")[0] == 0);
+    CHECK(LINK("Music: https://pastebin.com/u/someone")[0] == 0);
+    CHECK(LINK("Music: https://pastebin.com.evil.example/7xPuWuJA")[0] == 0);
+    CHECK(LINK("Music: https://example.com/7xPuWuJA")[0] == 0);
+    CHECK(!mtp_song_list_link(NULL, url, sizeof(url)) && !mtp_song_list_link("Music: https://pastebin.com/7xPuWuJA", url, 8));
+
+    // Grouped by chapter, with names that differ a little.
+    MTPSong s[16];
+    const char *description = "Intro 0:00\nMONEY 18:35\nAnimation 28:44\nMusic 31:45\nChuck 33:31\nThe Big Conclusion 34:23";
+    const char *list = "Intro)\r\nKiller7 - Menu 2\r\n\r\nMoney)\r\nHalf Life - Drums Riffs\r\n\r\nAnimations)\r\nMGS1 - Cavern\r\n"
+                       "Endless Ocean - Nineball Island (Day)\r\n\r\nMusic)\r\nFallout - Desert Wind\r\n\r\nChuck Norris)\r\nInitial D - Admiration\r\n\r\n"
+                       "Conclusion)\r\nRadix - Yendi\r\n\r\nBonus)\r\nA - One";
+    CHECK(mtp_song_list_parse(list, description, NULL, s, 16) == 8);
+    CHECK(s[0].start == -1 && s[0].chapterStart == 0 && s[0].chapterEnd == 1115 && strcmp(s[0].title, "Killer7 - Menu 2") == 0);
+    CHECK(s[1].chapterStart == 1115 && strcmp(s[1].chapter, "MONEY") == 0);
+    CHECK(s[2].chapterStart == 1724 && s[3].chapterStart == 1724 && strcmp(s[3].title, "Endless Ocean - Nineball Island (Day)") == 0);
+    CHECK(s[4].chapterStart == 1905 && s[5].chapterStart == 2011);
+    CHECK(s[6].chapterStart == 2063 && s[6].chapterEnd == -1);
+    CHECK(s[7].chapterStart == -1 && s[7].chapter[0] == 0); // no such chapter
+    // The video's own chapters come first; a limit is kept.
+    CHECK(mtp_song_list_parse(list, description, "0:00 Intro\n5:00 Money", s, 2) == 2 && s[1].chapterStart == 300);
+    // With times, without headings, and text that isn't a list.
+    CHECK(mtp_song_list_parse("0:10 A - One\n1:20 B - Two", description, NULL, s, 16) == 2 && s[0].start == 10 && s[0].end == 80 && s[0].chapterStart == -1);
+    CHECK(mtp_song_list_parse("1. A - One\n2. B - Two https://open.spotify.com/track/x", NULL, NULL, s, 16) == 2);
+    CHECK(strcmp(s[0].title, "A - One") == 0 && strcmp(s[1].title, "B - Two") == 0 && s[1].url[0]);
+    CHECK(mtp_song_list_parse("Just some notes\nwithout songs", description, NULL, s, 16) == 0);
+    CHECK(mtp_song_list_parse("", NULL, NULL, s, 16) == 0 && mtp_song_list_parse(NULL, NULL, NULL, s, 16) == 0);
 }
 
 /// A deterministic "song": a new random chord every eighth of a second.
@@ -412,6 +461,9 @@ static void test_fingerprints(void) {
     MTPSongMatch match = {0};
     CHECK(mtp_fp_match(clip, clipLength, landmarks, count, &match));
     CHECK(match.start > 48.5 && match.start < 52 && match.end > 62 && match.end < 66);
+    CHECK(mtp_fp_match_between(clip, clipLength, landmarks, count, 40, 80, &match) && match.start > 48.5 && match.start < 52);
+    CHECK(mtp_fp_match_between(clip, clipLength, landmarks, count, 40, -1, &match));
+    CHECK(!mtp_fp_match_between(clip, clipLength, landmarks, count, 70, 120, &match));
     CHECK(!mtp_fp_match(other, clipLength, landmarks, count, &match));
     CHECK(!mtp_fp_match(clip, 0, landmarks, count, &match));
     CHECK(!mtp_fp_match(clip, clipLength, landmarks, 0, &match));
@@ -430,6 +482,7 @@ static void test_fingerprints(void) {
 int main(void) {
     test_song_links();
     test_songs();
+    test_song_lists();
     test_fingerprints();
     test_text_matching();
     test_settings_group();

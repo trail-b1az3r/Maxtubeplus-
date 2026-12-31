@@ -33,6 +33,9 @@ typedef struct {
     long end;                       // seconds, -1 when unknown (runs to the end of the video)
     char title[MTP_SONG_TITLE_LEN]; // UTF-8
     char url[MTP_SONG_URL_LEN];     // "" for unlinked entries of a timed tracklist
+    // The chapter a song list names for this song; -1 and "" when it names none.
+    long chapterStart, chapterEnd;  // chapterEnd is -1 for the last chapter
+    char chapter[MTP_SONG_TITLE_LEN];
 } MTPSong;
 
 /// Finds the songs in `description` (UTF-8, full link URLs already expanded).
@@ -40,6 +43,16 @@ typedef struct {
 /// bound song ranges and place songs whose name matches a chapter.
 /// Positioned songs come first, by start time. Returns the number written.
 size_t mtp_songs_parse(const char *description, const char *chapters, MTPSong *out, size_t capacity);
+
+/// Finds a song list kept on Pastebin: a pastebin.com link on a line about
+/// music ("Music: https://pastebin.com/…") or right below such a heading.
+/// Writes the address of its plain text. Other Pastebin links are ignored.
+bool mtp_song_list_link(const char *description, char *url, size_t size);
+
+/// Reads the song list in `text`: "Artist - Title" lines, optionally with times
+/// or grouped under the names of the video's chapters. Chapters come from
+/// `chapters` and from the timestamps in `description` (both optional).
+size_t mtp_song_list_parse(const char *text, const char *description, const char *chapters, MTPSong *out, size_t capacity);
 
 // ---------------------------------------------------------------------------
 // Audio fingerprints
@@ -70,6 +83,10 @@ typedef struct {
 /// Returns false when no alignment is clearly better than chance.
 bool mtp_fp_match(const float *clip, size_t samples,
                   const MTPLandmark *video, size_t videoCount, MTPSongMatch *match);
+
+/// Same, but only looks between two positions (seconds; `to` < 0: to the end).
+bool mtp_fp_match_between(const float *clip, size_t samples, const MTPLandmark *video, size_t videoCount,
+                          double from, double to, MTPSongMatch *match);
 
 #ifdef __cplusplus
 }

@@ -186,12 +186,14 @@ static bool generic_label(const char *text) {
     return true;
 }
 
-static bool is_music_heading(const char *text) {
+/// `exact`: the text can only mean a list of songs ("Tracklist"), not music in general.
+static bool is_music_heading(const char *text, bool *exact_match) {
+    *exact_match = false;
     static const char *const exact[] = {"tracklist", "track list", "tracklisting", "song list", "music list", "setlist", "songs used", "music used", "songs in this"};
     static const char *const loose[] = {"tracks", "songs", "music", "soundtrack", "playlist"};
     size_t length = strlen(text);
     if (length == 0 || length > 60) return false;
-    for (size_t i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) if (ci_find(text, length, exact[i])) return true;
+    for (size_t i = 0; i < sizeof(exact) / sizeof(exact[0]); i++) if (ci_find(text, length, exact[i])) return *exact_match = true;
     if (length > 24) return false; // "music" in a sentence is not a heading
     for (size_t i = 0; i < sizeof(loose) / sizeof(loose[0]); i++) if (ci_find(text, length, loose[i])) return true;
     return false;
@@ -243,7 +245,10 @@ static bool same_name(const char *a, const char *b) {
 static void parse_text(const char *text, bool chapters, EntryList *list) {
     char previous[MTP_SONG_TITLE_LEN] = "";
     int previousLine = -10, lineNumber = 0;
-    bool section = false;
+    bool section = false;     // below a music heading
+    // Below that heading, timestamps are songs. Often they are the video's own
+    // chapters instead, after a "Music: <link>" line or a list without times.
+    bool timedSongs = false, gapEnds = false, sawTimed = false;
     size_t first = list->count;
 
     for (const char *line = text; line && *line; lineNumber++) {
@@ -252,11 +257,13 @@ static void parse_text(const char *text, bool chapters, EntryList *list) {
         long start = -1, end = -1;
         char url[MTP_SONG_URL_LEN] = "";
         MTPLinkKind kind = MTPLinkOther;
+        bool hasLink = false;
         char label[MTP_SONG_TITLE_LEN * 2];
         size_t n = 0;
 
         for (size_t i = 0; i < length;) {
             if (ci_prefix(line + i, length - i, "http://") || ci_prefix(line + i, length - i, "https://")) {
+                hasLink = true;
                 size_t u = i;
                 while (u < length && !isspace((unsigned char)line[u])) u++;
                 size_t used = u - i;
@@ -309,15 +316,18 @@ static void parse_text(const char *text, bool chapters, EntryList *list) {
         bool blank = true;
         for (size_t i = 0; i < length && blank; i++) blank = isspace((unsigned char)line[i]);
 
+        bool exact = false;
         if (blank) {
-            // Nothing: links may follow after a gap only for credit lines (handled by distance).
+            // Links may follow after a gap only for credit lines (handled by distance).
+            if (gapEnds && !sawTimed) timedSongs = false;
         } else if (start >= 0) {
             Entry *entry = entry_add(list);
             if (!entry) return;
             entry->start = start;
             entry->end = end;
             entry->line = lineNumber;
-            entry->song = !chapters && (kind != MTPLinkOther || section || credit) && !(empty && kind == MTPLinkOther);
+            entry->song = !chapters && (kind != MTPLinkOther || timedSongs || credit) && !(empty && kind == MTPLinkOther);
+            sawTimed = true;
             copy_utf8(entry->title, sizeof(entry->title), label, strlen(label));
             if (kind != MTPLinkOther) memcpy(entry->url, url, sizeof(url));
         } else if (kind != MTPLinkOther) {
@@ -342,10 +352,18 @@ static void parse_text(const char *text, bool chapters, EntryList *list) {
             entry->credit = true;
             entry->line = lineNumber;
             copy_utf8(entry->title, sizeof(entry->title), label, strlen(label));
-        } else if (is_music_heading(label) || (credit && empty)) {
+        } else if (is_music_heading(label, &exact) || (credit && empty)) {
+            size_t used = length;
+            while (used > 0 && isspace((unsigned char)line[used - 1])) used--;
+            bool heading = exact || line[used - 1] == ':' || !strchr(label, ' ');
             section = true;
+            timedSongs = exact || !hasLink;
+            gapEnds = hasLink || !heading; // "Music from Artlist", then a gap: not a list
+            sawTimed = false;
         } else if (is_other_heading(line, length, label)) {
-            section = false;
+            section = timedSongs = false;
+        } else {
+            gapEnds = true;                // songs without times; a list after a gap is another one
         }
         if (!blank && start < 0 && kind == MTPLinkOther && !empty) {
             copy_utf8(previous, sizeof(previous), label, strlen(label));
@@ -404,11 +422,163 @@ size_t mtp_songs_parse(const char *description, const char *chapters, MTPSong *o
         if (duplicate) continue;
         out[count].start = song->start;
         out[count].end = song->end;
+        out[count].chapterStart = out[count].chapterEnd = -1;
+        out[count].chapter[0] = 0;
         memcpy(out[count].title, song->title, sizeof(song->title));
         memcpy(out[count].url, song->url, sizeof(song->url));
         count++;
     }
     free(list.items);
+    return count;
+}
+
+// ---------------------------------------------------------------------------
+// Song lists on Pastebin
+// ---------------------------------------------------------------------------
+
+/// Length of the paste ID in a pastebin.com link, 0 when it isn't one.
+static size_t paste_id(const char *url, size_t length, const char **id) {
+    if (ci_prefix(url, length, "https://")) { url += 8; length -= 8; }
+    else if (ci_prefix(url, length, "http://")) { url += 7; length -= 7; }
+    if (ci_prefix(url, length, "www.")) { url += 4; length -= 4; }
+    if (!ci_prefix(url, length, "pastebin.com/")) return 0;
+    url += 13; length -= 13;
+    if (ci_prefix(url, length, "raw/")) { url += 4; length -= 4; }
+    size_t n = 0;
+    while (n < length && isalnum((unsigned char)url[n])) n++;
+    if (n < 6 || n > 12 || (n < length && !strchr("/?#", url[n]))) return 0; // also skips /u/name
+    *id = url;
+    return n;
+}
+
+static bool about_music(const char *label) {
+    static const char *const words[] = {"music", "song", "track", "bgm", "playlist"};
+    size_t length = strlen(label);
+    if (length == 0 || length > 80) return false;
+    for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++) if (ci_find(label, length, words[i])) return true;
+    return false;
+}
+
+/// The line without its links, trimmed. `url` gets the first link.
+static void split_line(const char *line, size_t length, char *label, size_t size, const char **url, size_t *urlLength) {
+    size_t n = 0;
+    *url = NULL;
+    *urlLength = 0;
+    for (size_t i = 0; i < length;) {
+        if (ci_prefix(line + i, length - i, "http://") || ci_prefix(line + i, length - i, "https://")) {
+            size_t start = i;
+            while (i < length && !isspace((unsigned char)line[i])) i++;
+            size_t used = i - start;
+            while (used > 0 && strchr(").,;]>\"'", line[start + used - 1])) used--;
+            if (!*url) { *url = line + start; *urlLength = used; }
+            continue;
+        }
+        if (n + 1 < size) label[n++] = line[i];
+        i++;
+    }
+    label[n] = 0;
+    trim(label, LEADING, TRAILING);
+}
+
+bool mtp_song_list_link(const char *description, char *out, size_t size) {
+    bool heading = false; // the last line with text was about music and had no link
+    for (const char *line = description; line && *line;) {
+        const char *newline = strchr(line, '\n'), *url, *id;
+        size_t length = newline ? (size_t)(newline - line) : strlen(line), urlLength;
+        char label[MTP_SONG_TITLE_LEN];
+        split_line(line, length, label, sizeof(label), &url, &urlLength);
+        size_t n = url ? paste_id(url, urlLength, &id) : 0;
+        if (n && (about_music(label) || (heading && label[0] == 0))) {
+            static const char base[] = "https://pastebin.com/raw/";
+            if (sizeof(base) + n > size) return false;
+            memcpy(out, base, sizeof(base) - 1);
+            memcpy(out + sizeof(base) - 1, id, n);
+            out[sizeof(base) - 1 + n] = 0;
+            return true;
+        }
+        if (url || label[0]) heading = !url && about_music(label);
+        line = newline ? newline + 1 : NULL;
+    }
+    return false;
+}
+
+/// The chapter a heading names: the same name, or one that contains the other
+/// ("Chuck Norris" and "Chuck"). Lists follow the video, so later ones win.
+static const Entry *find_chapter(const EntryList *chapters, const char *heading, const Entry *after) {
+    char name[MTP_SONG_TITLE_LEN], other[MTP_SONG_TITLE_LEN];
+    normalize(heading, name, sizeof(name));
+    if (!name[0]) return NULL;
+    size_t first = after ? (size_t)(after - chapters->items) + 1 : 0;
+    for (int loose = 0; loose < 2; loose++) {
+        for (size_t i = 0; i < chapters->count; i++) {
+            const Entry *chapter = &chapters->items[(first + i) % chapters->count];
+            normalize(chapter->title, other, sizeof(other));
+            if (!loose ? strcmp(name, other) == 0
+                       : (strlen(name) >= 5 && strlen(other) >= 5 && (strstr(name, other) || strstr(other, name)))) return chapter;
+        }
+    }
+    return NULL;
+}
+
+size_t mtp_song_list_parse(const char *text, const char *description, const char *chapters, MTPSong *out, size_t capacity) {
+    if (!text || !out || capacity == 0) return 0;
+    // A list with times reads like a tracklist in a description.
+    static const char heading[] = "Tracklist:\n";
+    size_t textLength = strlen(text);
+    char *tracklist = malloc(sizeof(heading) + textLength);
+    if (!tracklist) return 0;
+    memcpy(tracklist, heading, sizeof(heading) - 1);
+    memcpy(tracklist + sizeof(heading) - 1, text, textLength + 1);
+    size_t count = mtp_songs_parse(tracklist, NULL, out, capacity);
+    free(tracklist);
+    if (count && out[0].start >= 0) return count; // positioned songs come first
+
+    EntryList timed = {0};
+    if (chapters) parse_text(chapters, true, &timed);
+    if (timed.count == 0 && description) parse_text(description, true, &timed);
+    size_t kept = 0;
+    for (size_t i = 0; i < timed.count; i++) if (timed.items[i].start >= 0) timed.items[kept++] = timed.items[i];
+    timed.count = kept;
+    if (kept) qsort(timed.items, kept, sizeof(Entry), compare_entries);
+
+    const Entry *chapter = NULL, *last = NULL;
+    count = 0;
+    for (const char *line = text; line && *line && count < capacity;) {
+        const char *newline = strchr(line, '\n'), *url;
+        size_t length = newline ? (size_t)(newline - line) : strlen(line), urlLength;
+        while (length > 0 && isspace((unsigned char)line[length - 1])) length--;
+        char label[MTP_SONG_TITLE_LEN];
+        split_line(line, length, label, sizeof(label), &url, &urlLength);
+        char end = length ? line[length - 1] : 0;
+        bool song = has_separator(label) || (url && mtp_link_kind(url, urlLength) == MTPLinkSong);
+        const Entry *named = song || url ? NULL : find_chapter(&timed, label, last);
+        if (label[0] && !url && ((end == ')' && !memchr(line, '(', length)) || end == ':' || named)) {
+            chapter = named ? named : find_chapter(&timed, label, last);
+            if (chapter) last = chapter;
+        } else if (song) {
+            size_t digits = 0; // "1. Name", "02) Name"
+            while (isdigit((unsigned char)label[digits])) digits++;
+            if (digits > 0 && digits <= 3 && (label[digits] == '.' || label[digits] == ')') && label[digits + 1] == ' ')
+                memmove(label, label + digits + 2, strlen(label + digits + 2) + 1);
+            MTPSong *entry = &out[count];
+            memset(entry, 0, sizeof(*entry));
+            entry->start = entry->end = entry->chapterStart = entry->chapterEnd = -1;
+            memcpy(entry->title, label, sizeof(entry->title));
+            if (url && urlLength < sizeof(entry->url)) memcpy(entry->url, url, urlLength);
+            if (chapter) {
+                entry->chapterStart = chapter->start;
+                for (const Entry *next = chapter + 1; next < timed.items + timed.count; next++)
+                    if (next->start > chapter->start) { entry->chapterEnd = next->start; break; }
+                memcpy(entry->chapter, chapter->title, sizeof(entry->chapter));
+            }
+            bool duplicate = false;
+            for (size_t i = 0; i < count && !duplicate; i++)
+                duplicate = out[i].chapterStart == entry->chapterStart && strcmp(out[i].title, entry->title) == 0;
+            if (!duplicate) count++;
+        }
+        line = newline ? newline + 1 : NULL;
+    }
+    free(timed.items);
     return count;
 }
 
@@ -668,4 +838,18 @@ bool mtp_fp_match(const float *clip, size_t samples, const MTPLandmark *video, s
     ok = ok && match_landmarks(all, total, video, videoCount, match);
     free(all);
     return ok;
+}
+
+bool mtp_fp_match_between(const float *clip, size_t samples, const MTPLandmark *video, size_t videoCount,
+                          double from, double to, MTPSongMatch *match) {
+    if (!video || videoCount == 0) return false;
+    const double framesPerSecond = (double)MTP_FP_SAMPLE_RATE / kHop;
+    MTPLandmark *part = malloc(videoCount * sizeof(*part));
+    if (!part) return false;
+    size_t count = 0; // keeps the order, which matching relies on
+    for (size_t i = 0; i < videoCount; i++)
+        if (video[i].frame >= from * framesPerSecond && (to < 0 || video[i].frame < to * framesPerSecond)) part[count++] = video[i];
+    bool found = mtp_fp_match(clip, samples, part, count, match);
+    free(part);
+    return found;
 }
