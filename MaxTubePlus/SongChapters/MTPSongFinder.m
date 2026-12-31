@@ -6,7 +6,10 @@
 NSNotificationName const MTPSongsChangedNotification = @"MTPSongsChangedNotification";
 
 static const NSUInteger kMaxSongs = 200;
-static const NSUInteger kMaxSongsBySound = 15;          // iTunes allows about 20 lookups a minute
+static const NSUInteger kMaxSongsBySound = 100;
+static const NSUInteger kQuickLookups = 15;             // iTunes allows about 20 lookups a minute;
+static const NSTimeInterval kLookupInterval = 3.2;      // longer lists are paced to stay below that
+static const NSUInteger kMaxListBytes = 256 * 1024;
 static const NSTimeInterval kMaxVideoSeconds = 2 * 3600;
 
 @implementation MTPSongChapter
@@ -157,23 +160,59 @@ static NSString *SearchTerm(NSString *title) {
     [_running addObject:videoID];
     __weak id weakPlayer = player;
     [[MTPVideoDetailsProvider shared] detailsForVideoID:videoID completion:^(MTPVideoDetails *details) {
-        NSArray<MTPSongChapter *> *songs = details ? [self songsInDetails:details] : @[];
+        NSArray<MTPSongChapter *> *songs = details ? [self songsInDetails:details list:nil] : @[];
         [self publish:songs message:nil videoID:videoID];
+        char link[64];
         if (!details) {
-            // Keep the empty result for a while so a flaky connection can't cause a request per layout pass.
-            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ [self->_results removeObjectForKey:videoID]; });
+            [self forgetSoon:videoID];
+        } else if (mtp_song_list_link(details.expandedDescription.UTF8String, link, sizeof(link))) {
+            [self loadList:[NSURL URLWithString:@(link)] completion:^(NSString *list) {
+                NSArray *listed = list ? [self songsInDetails:details list:list] : @[];
+                NSArray *all = [songs arrayByAddingObjectsFromArray:listed];
+                [self publish:all message:nil videoID:videoID];
+                if (!list) [self forgetSoon:videoID];
+                [self locate:all videoID:videoID player:weakPlayer duration:duration];
+            }];
+            return;
         }
-        NSUInteger unlocated = 0;
-        for (MTPSongChapter *song in songs) if (!song.located) unlocated++;
-        if (unlocated == 0 || ![MTPPrefs boolForKey:MTPKeySongsListen]) { [self->_running removeObject:videoID]; return; }
-        [self listenForSongs:songs videoID:videoID player:weakPlayer duration:duration];
+        [self locate:songs videoID:videoID player:weakPlayer duration:duration];
     }];
 }
 
-- (NSArray<MTPSongChapter *> *)songsInDetails:(MTPVideoDetails *)details {
+/// Keeps an incomplete result for a while, so a flaky connection can't cause a request per layout pass.
+- (void)forgetSoon:(NSString *)videoID {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(30 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (![self->_running containsObject:videoID]) [self->_results removeObjectForKey:videoID];
+    });
+}
+
+- (void)locate:(NSArray<MTPSongChapter *> *)songs videoID:(NSString *)videoID player:(id)player duration:(NSTimeInterval)duration {
+    NSUInteger unlocated = 0;
+    for (MTPSongChapter *song in songs) if (!song.located) unlocated++;
+    if (unlocated == 0 || ![MTPPrefs boolForKey:MTPKeySongsListen]) { [_running removeObject:videoID]; return; }
+    [self listenForSongs:songs videoID:videoID player:player duration:duration];
+}
+
+/// Loads a Pastebin song list as text. Completion runs on the main queue; nil on failure.
+- (void)loadList:(NSURL *)url completion:(void (^)(NSString *list))completion {
+    [[_session dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+        NSInteger status = [response isKindOfClass:[NSHTTPURLResponse class]] ? [(NSHTTPURLResponse *)response statusCode] : 0;
+        NSString *list = nil;
+        // A removed or blocked paste answers with a web page instead of plain text.
+        if (!error && status == 200 && data.length <= kMaxListBytes && [response.MIMEType isEqualToString:@"text/plain"])
+            list = [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding];
+        if (!list) MTPLog(@"songs: list not loaded (%ld): %@", (long)status, error);
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(list); });
+    }] resume];
+}
+
+/// The songs in the description or, when given, in the list it links to.
+- (NSArray<MTPSongChapter *> *)songsInDetails:(MTPVideoDetails *)details list:(NSString *)list {
     MTPSong *parsed = calloc(kMaxSongs, sizeof(MTPSong));
     if (!parsed) return @[];
-    size_t count = mtp_songs_parse(details.expandedDescription.UTF8String, details.chapterLines.UTF8String, parsed, kMaxSongs);
+    const char *description = details.expandedDescription.UTF8String, *chapters = details.chapterLines.UTF8String;
+    size_t count = list ? mtp_song_list_parse(list.UTF8String, description, chapters, parsed, kMaxSongs)
+                        : mtp_songs_parse(description, chapters, parsed, kMaxSongs);
     NSMutableArray *songs = [NSMutableArray array];
     for (size_t i = 0; i < count; i++) {
         MTPSongChapter *song = [MTPSongChapter new];
@@ -181,6 +220,9 @@ static NSString *SearchTerm(NSString *title) {
         song.link = parsed[i].url[0] ? [NSURL URLWithString:@(parsed[i].url) ?: @""] : nil;
         song.start = parsed[i].start;
         song.end = parsed[i].end;
+        song.chapter = parsed[i].chapter[0] ? @(parsed[i].chapter) : nil;
+        song.chapterStart = parsed[i].chapterStart;
+        song.chapterEnd = parsed[i].chapterEnd;
         [songs addObject:song];
     }
     free(parsed);
@@ -211,11 +253,13 @@ static NSString *SearchTerm(NSString *title) {
 }
 
 /// Blocking GET for the serial background queue.
-- (NSData *)fetch:(NSURL *)url {
+- (NSData *)fetch:(NSURL *)url { return [self fetch:url session:_session]; }
+
+- (NSData *)fetch:(NSURL *)url session:(NSURLSession *)session {
     if (!url) return nil;
     __block NSData *result = nil;
     dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    [[_session dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+    [[session dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         if (!error && [response isKindOfClass:[NSHTTPURLResponse class]] && [(NSHTTPURLResponse *)response statusCode] == 200) result = data;
         dispatch_semaphore_signal(done);
     }] resume];
@@ -293,65 +337,103 @@ static NSString *SearchTerm(NSString *title) {
     return [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:[NSString stringWithFormat:@"mtp-song-%@.m4a", [NSUUID UUID].UUIDString]]];
 }
 
-/// Background queue. Works on copies: published songs belong to the main queue.
-- (void)locateSongs:(NSArray<MTPSongChapter *> *)published videoID:(NSString *)videoID audio:(NSURL *)audio cellular:(BOOL)cellular {
-    NSMutableArray<MTPSongChapter *> *songs = [NSMutableArray array];
-    for (MTPSongChapter *song in published) {
+static NSArray<MTPSongChapter *> *CopySongs(NSArray<MTPSongChapter *> *songs) {
+    NSMutableArray *copies = [NSMutableArray array];
+    for (MTPSongChapter *song in songs) {
         MTPSongChapter *copy = [MTPSongChapter new];
         copy.title = song.title; copy.link = song.link; copy.start = song.start; copy.end = song.end;
-        [songs addObject:copy];
+        copy.foundBySound = song.foundBySound;
+        copy.chapter = song.chapter; copy.chapterStart = song.chapterStart; copy.chapterEnd = song.chapterEnd;
+        [copies addObject:copy];
     }
-    // Previews first: without any there is no reason to download the video's audio.
-    NSMutableArray<NSArray *> *clips = [NSMutableArray array]; // [song, PCM data]
-    NSUInteger searched = 0;
+    return copies;
+}
+
+/// Downloads and fingerprints the video's audio. NULL with a message on failure;
+/// the message is nil when the user moved on to another video.
+- (MTPFingerprinter *)fingerprintAudio:(NSURL *)audio videoID:(NSString *)videoID cellular:(BOOL)cellular message:(NSString **)message {
+    NSError *error = nil;
+    NSURL *file = [self downloadAudio:audio cellular:cellular error:&error];
+    if (!file) {
+        MTPLog(@"songs: audio download failed: %@", error);
+        *message = @"Couldn't download this video's audio, so songs without timestamps couldn't be found by sound.";
+        if (!cellular && [error.userInfo[NSURLErrorNetworkUnavailableReasonKey] integerValue] == NSURLErrorNetworkUnavailableReasonExpensive && error.userInfo[NSURLErrorNetworkUnavailableReasonKey])
+            *message = @"Finding songs by sound waits for Wi-Fi. You can allow cellular data in Settings › MaxTubePlus › Descriptions & Songs.";
+        return NULL;
+    }
+    MTPFingerprinter *video = mtp_fp_create();
+    BOOL ok = video && ReadAudio(file, ^BOOL(const float *pcm, size_t count) { return [self isCurrent:videoID] && mtp_fp_feed(video, pcm, count); });
+    [[NSFileManager defaultManager] removeItemAtURL:file error:nil];
+    if (ok) return video;
+    mtp_fp_free(video);
+    *message = [self isCurrent:videoID] ? @"This video's audio couldn't be read, so songs without timestamps couldn't be found by sound." : nil;
+    return NULL;
+}
+
+/// Background queue. Works on copies: published songs belong to the main queue.
+/// One song at a time, so a long list needs no more memory than a short one and
+/// shows each song as soon as it is found.
+- (void)locateSongs:(NSArray<MTPSongChapter *> *)published videoID:(NSString *)videoID audio:(NSURL *)audio cellular:(BOOL)cellular {
+    NSArray<MTPSongChapter *> *songs = CopySongs(published);
+    NSUInteger total = 0, searched = 0, found = 0;
+    for (MTPSongChapter *song in songs) if (!song.located) total++;
+    total = MIN(total, kMaxSongsBySound);
+    MTPFingerprinter *video = NULL;
+    const MTPLandmark *landmarks = NULL;
+    size_t landmarkCount = 0;
+    NSString *problem = nil;
+    BOOL moved = NO;
+    NSDate *lastLookup = nil;
+
     for (MTPSongChapter *song in songs) {
-        if (song.located || searched >= kMaxSongsBySound) continue;
-        if (![self isCurrent:videoID]) { [self abandon:videoID]; return; }
+        if (song.located || searched >= total) continue;
+        if (total > kQuickLookups && lastLookup) {
+            NSTimeInterval wait = kLookupInterval + lastLookup.timeIntervalSinceNow;
+            if (wait > 0) [NSThread sleepForTimeInterval:wait];
+        }
+        if (![self isCurrent:videoID]) { moved = YES; break; }
+        lastLookup = [NSDate date];
         searched++;
-        for (NSURL *url in [self previewsForSong:song]) {
-            NSData *data = [self fetch:url];
+        int best = 0;
+        for (NSURL *url in [self previewsForSong:song]) @autoreleasepool {
+            // Once the video's audio is in use, previews follow the same cellular setting.
+            NSData *data = [self fetch:url session:video ? _audioSession : _session];
             NSURL *file = [self temporaryFile];
             if (![data writeToURL:file atomically:YES]) continue;
             NSMutableData *samples = [NSMutableData data];
             BOOL ok = ReadAudio(file, ^BOOL(const float *pcm, size_t count) { [samples appendBytes:pcm length:count * sizeof(float)]; return YES; });
             [[NSFileManager defaultManager] removeItemAtURL:file error:nil];
-            if (ok && samples.length) [clips addObject:@[song, samples]];
+            if (!ok || !samples.length) continue;
+            if (!video) { // only now is there a reason to download the video's audio
+                video = [self fingerprintAudio:audio videoID:videoID cellular:cellular message:&problem];
+                if (!video) { moved = problem == nil; break; }
+                landmarks = mtp_fp_finish(video, &landmarkCount);
+            }
+            // A list that names the chapter narrows the search to it, with some slack at both ends.
+            double from = song.chapterStart > 0 ? MAX(song.chapterStart - 5, 0) : 0, to = song.chapterEnd > 0 ? song.chapterEnd + 5 : -1;
+            MTPSongMatch match;
+            if (!mtp_fp_match_between(samples.bytes, samples.length / sizeof(float), landmarks, landmarkCount, from, to, &match) || match.score <= best) continue;
+            if (best == 0) found++;
+            best = match.score;
+            song.start = match.start;
+            song.end = match.end;
+            song.foundBySound = YES;
+        }
+        if (moved || problem) break;
+        if (total > kQuickLookups && (best || searched % 5 == 0)) {
+            NSArray *copies = CopySongs(songs);
+            NSString *progress = [NSString stringWithFormat:@"Finding songs by sound… %lu of %lu checked, %lu found.", (unsigned long)searched, (unsigned long)total, (unsigned long)found];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if ([MTPPrefs boolForKey:MTPKeySongChapters] && [self->_running containsObject:videoID]) [self publish:copies message:progress videoID:videoID];
+            });
         }
     }
-    if (clips.count == 0) { [self finish:songs message:@"No previews were found for these songs, so they couldn't be found by sound." videoID:videoID]; return; }
-    if (![self isCurrent:videoID]) { [self abandon:videoID]; return; }
-
-    NSError *error = nil;
-    NSURL *file = [self downloadAudio:audio cellular:cellular error:&error];
-    if (!file) {
-        MTPLog(@"songs: audio download failed: %@", error);
-        NSString *message = @"Couldn't download this video's audio, so songs without timestamps couldn't be found by sound.";
-        if (!cellular && [error.userInfo[NSURLErrorNetworkUnavailableReasonKey] integerValue] == NSURLErrorNetworkUnavailableReasonExpensive && error.userInfo[NSURLErrorNetworkUnavailableReasonKey])
-            message = @"Finding songs by sound waits for Wi-Fi. You can allow cellular data in Settings › MaxTubePlus › Descriptions & Songs.";
-        [self finish:songs message:message videoID:videoID];
-        return;
-    }
-    MTPFingerprinter *video = mtp_fp_create();
-    BOOL ok = ReadAudio(file, ^BOOL(const float *pcm, size_t count) { return [self isCurrent:videoID] && mtp_fp_feed(video, pcm, count); });
-    [[NSFileManager defaultManager] removeItemAtURL:file error:nil];
-    if (![self isCurrent:videoID]) { mtp_fp_free(video); [self abandon:videoID]; return; }
-    size_t landmarkCount = 0;
-    const MTPLandmark *landmarks = ok ? mtp_fp_finish(video, &landmarkCount) : NULL;
-    NSMapTable<MTPSongChapter *, NSNumber *> *scores = [NSMapTable strongToStrongObjectsMapTable];
-    for (NSArray *clip in clips) {
-        MTPSongChapter *song = clip[0];
-        NSData *samples = clip[1];
-        MTPSongMatch match;
-        if (!landmarks || !mtp_fp_match(samples.bytes, samples.length / sizeof(float), landmarks, landmarkCount, &match)) continue;
-        if (match.score <= [scores objectForKey:song].intValue) continue; // another version matched better
-        [scores setObject:@(match.score) forKey:song];
-        song.start = match.start;
-        song.end = match.end;
-        song.foundBySound = YES;
-    }
+    BOOL listened = video != NULL;
     mtp_fp_free(video);
-    MTPLog(@"songs: %@ located %lu of %lu by sound", videoID, (unsigned long)scores.count, (unsigned long)searched);
-    [self finish:songs message:ok ? @"These songs weren't recognized in the video's audio." : @"This video's audio couldn't be read, so songs without timestamps couldn't be found by sound." videoID:videoID];
+    if (moved) { [self abandon:videoID]; return; }
+    MTPLog(@"songs: %@ located %lu of %lu by sound", videoID, (unsigned long)found, (unsigned long)searched);
+    if (!problem) problem = listened ? @"These songs weren't recognized in the video's audio." : @"No previews were found for these songs, so they couldn't be found by sound.";
+    [self finish:songs message:problem videoID:videoID];
 }
 
 /// The user moved on to another video; allow a fresh start if they come back.

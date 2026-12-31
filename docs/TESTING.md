@@ -70,6 +70,7 @@ Checked off-device (2026-12-21): the parser on live descriptions, and the audio 
   - With timestamps, without timestamps, and with chapters of the same name.
   - The Songs button sits beside Chapters in portrait and fullscreen, and fades with the controls.
   - Markers line up with the songs, stay below the scrubber dot, and disappear during ads and live streams.
+  - A description with "Music: https://pastebin.com/…" (for example `JN38JoH5Vec`): the list shows the paste's songs with their chapter, tapping one goes to that chapter, and purple appears only where a song was found by sound. A list of 80 songs takes about five minutes to check.
   - Turning the setting off removes both.
   - Without Wi-Fi and with cellular off, the list says it waits for Wi-Fi.
 - **Uploads:**

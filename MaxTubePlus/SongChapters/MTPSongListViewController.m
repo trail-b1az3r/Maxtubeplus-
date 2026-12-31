@@ -65,7 +65,7 @@ static void Seek(id player, NSTimeInterval time) {
 
 - (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
     if ([self songsInSection:section].count == 0) return nil;
-    return section == 0 ? @"In this video" : @"Position unknown";
+    return section == 0 ? @"In this video" : @"Exact position unknown";
 }
 
 - (NSString *)tableView:(UITableView *)tableView titleForFooterInSection:(NSInteger)section {
@@ -74,7 +74,9 @@ static void Seek(id player, NSTimeInterval time) {
         return nil;
     }
     if (_unlocated.count == 0) return nil;
-    return [[MTPSongFinder shared] messageForVideoID:_videoID] ?: @"The description gives no time for these songs.";
+    NSString *message = [[MTPSongFinder shared] messageForVideoID:_videoID] ?: @"The description gives no time for these songs.";
+    for (MTPSongChapter *song in _unlocated) if (song.chapterStart >= 0) return [message stringByAppendingString:@" Tap a song to go to its chapter."];
+    return message;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView cellForRowAtIndexPath:(NSIndexPath *)indexPath {
@@ -86,6 +88,8 @@ static void Seek(id player, NSTimeInterval time) {
     if (song.located) {
         NSString *range = song.end >= 0 ? [NSString stringWithFormat:@"%@ – %@", TimeString(song.start), TimeString(song.end)] : TimeString(song.start);
         cell.detailTextLabel.text = song.foundBySound ? [range stringByAppendingString:@" · found by sound"] : range;
+    } else if (song.chapterStart >= 0) {
+        cell.detailTextLabel.text = [NSString stringWithFormat:@"In “%@” · %@", song.chapter ?: @"", TimeString(song.chapterStart)];
     }
     if (song.link) {
         UIButton *open = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -98,15 +102,15 @@ static void Seek(id player, NSTimeInterval time) {
         }] forControlEvents:UIControlEventTouchUpInside];
         cell.accessoryView = open;
     }
-    if (!song.located && !song.link) cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    if (!song.located && song.chapterStart < 0 && !song.link) cell.selectionStyle = UITableViewCellSelectionStyleNone;
     return cell;
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
     MTPSongChapter *song = [self songsInSection:indexPath.section][indexPath.row];
-    if (song.located) {
-        Seek(_player, song.start);
+    if (song.located || song.chapterStart >= 0) {
+        Seek(_player, song.located ? song.start : song.chapterStart);
         [self close];
     } else if (song.link) {
         [[UIApplication sharedApplication] openURL:song.link options:@{} completionHandler:nil];

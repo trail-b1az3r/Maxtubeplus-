@@ -193,7 +193,7 @@ static NSString *JoinTabs(NSArray<NSString *> *tabs) {
                     Switch(@"Read description", MTPKeyDescriptionMenu),
                     Info(@"Status", ^{ return [compat statusForModule:MTPModuleDescription]; }),
                 ]),
-                Section(@"Song chapters", @"Finds songs linked in the video description, adds a Songs button next to Chapters and marks each song on the scrub bar in purple. Songs are placed by the timestamps in the description, then by matching chapter names.", @[
+                Section(@"Song chapters", @"Finds songs in the video description, or in the Pastebin list it links to, adds a Songs button next to Chapters and marks each song on the scrub bar in purple. Songs are placed by the timestamps in the description, then by matching chapter names.", @[
                     Switch(@"Song chapters", MTPKeySongChapters),
                     Switch(@"Find songs without timestamps by sound", MTPKeySongsListen),
                     Switch(@"Find by sound on cellular data", MTPKeySongsListenCellular),

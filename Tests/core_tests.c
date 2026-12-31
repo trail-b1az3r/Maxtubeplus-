@@ -391,6 +391,41 @@ static void test_songs(void) {
     CHECK(mtp_songs_parse("Tracklist:\n0:00 A - One\n3:20 B - Two", NULL, s, 1) == 1);
 }
 
+static void test_song_lists(void) {
+    char url[64];
+#define LINK(text) (mtp_song_list_link(text, url, sizeof(url)) ? url : "")
+    CHECK(strcmp(LINK("Hello\n\nMusic: https://pastebin.com/7xPuWuJA\n\nIntro 0:00"), "https://pastebin.com/raw/7xPuWuJA") == 0);
+    CHECK(strcmp(LINK("Songs used:\n\nhttps://www.pastebin.com/raw/7xPuWuJA."), "https://pastebin.com/raw/7xPuWuJA") == 0);
+    CHECK(LINK("My settings: https://pastebin.com/7xPuWuJA")[0] == 0);
+    CHECK(LINK("Music: Tobu\nMy settings:\nhttps://pastebin.com/7xPuWuJA")[0] == 0);
+    CHECK(LINK("Music: https://pastebin.com/u/someone")[0] == 0);
+    CHECK(LINK("Music: https://pastebin.com.evil.example/7xPuWuJA")[0] == 0);
+    CHECK(LINK("Music: https://example.com/7xPuWuJA")[0] == 0);
+    CHECK(!mtp_song_list_link(NULL, url, sizeof(url)) && !mtp_song_list_link("Music: https://pastebin.com/7xPuWuJA", url, 8));
+
+    // Grouped by chapter, with names that differ a little.
+    MTPSong s[16];
+    const char *description = "Intro 0:00\nMONEY 18:35\nAnimation 28:44\nMusic 31:45\nChuck 33:31\nThe Big Conclusion 34:23";
+    const char *list = "Intro)\r\nKiller7 - Menu 2\r\n\r\nMoney)\r\nHalf Life - Drums Riffs\r\n\r\nAnimations)\r\nMGS1 - Cavern\r\n"
+                       "Endless Ocean - Nineball Island (Day)\r\n\r\nMusic)\r\nFallout - Desert Wind\r\n\r\nChuck Norris)\r\nInitial D - Admiration\r\n\r\n"
+                       "Conclusion)\r\nRadix - Yendi\r\n\r\nBonus)\r\nA - One";
+    CHECK(mtp_song_list_parse(list, description, NULL, s, 16) == 8);
+    CHECK(s[0].start == -1 && s[0].chapterStart == 0 && s[0].chapterEnd == 1115 && strcmp(s[0].title, "Killer7 - Menu 2") == 0);
+    CHECK(s[1].chapterStart == 1115 && strcmp(s[1].chapter, "MONEY") == 0);
+    CHECK(s[2].chapterStart == 1724 && s[3].chapterStart == 1724 && strcmp(s[3].title, "Endless Ocean - Nineball Island (Day)") == 0);
+    CHECK(s[4].chapterStart == 1905 && s[5].chapterStart == 2011);
+    CHECK(s[6].chapterStart == 2063 && s[6].chapterEnd == -1);
+    CHECK(s[7].chapterStart == -1 && s[7].chapter[0] == 0); // no such chapter
+    // The video's own chapters come first; a limit is kept.
+    CHECK(mtp_song_list_parse(list, description, "0:00 Intro\n5:00 Money", s, 2) == 2 && s[1].chapterStart == 300);
+    // With times, without headings, and text that isn't a list.
+    CHECK(mtp_song_list_parse("0:10 A - One\n1:20 B - Two", description, NULL, s, 16) == 2 && s[0].start == 10 && s[0].end == 80 && s[0].chapterStart == -1);
+    CHECK(mtp_song_list_parse("1. A - One\n2. B - Two https://open.spotify.com/track/x", NULL, NULL, s, 16) == 2);
+    CHECK(strcmp(s[0].title, "A - One") == 0 && strcmp(s[1].title, "B - Two") == 0 && s[1].url[0]);
+    CHECK(mtp_song_list_parse("Just some notes\nwithout songs", description, NULL, s, 16) == 0);
+    CHECK(mtp_song_list_parse("", NULL, NULL, s, 16) == 0 && mtp_song_list_parse(NULL, NULL, NULL, s, 16) == 0);
+}
+
 /// A deterministic "song": a new random chord every eighth of a second.
 static void render_song(float *out, size_t count, unsigned seed, float gain) {
     float phase[4] = {0}, frequency[4] = {0};
@@ -426,6 +461,9 @@ static void test_fingerprints(void) {
     MTPSongMatch match = {0};
     CHECK(mtp_fp_match(clip, clipLength, landmarks, count, &match));
     CHECK(match.start > 48.5 && match.start < 52 && match.end > 62 && match.end < 66);
+    CHECK(mtp_fp_match_between(clip, clipLength, landmarks, count, 40, 80, &match) && match.start > 48.5 && match.start < 52);
+    CHECK(mtp_fp_match_between(clip, clipLength, landmarks, count, 40, -1, &match));
+    CHECK(!mtp_fp_match_between(clip, clipLength, landmarks, count, 70, 120, &match));
     CHECK(!mtp_fp_match(other, clipLength, landmarks, count, &match));
     CHECK(!mtp_fp_match(clip, 0, landmarks, count, &match));
     CHECK(!mtp_fp_match(clip, clipLength, landmarks, 0, &match));
@@ -444,6 +482,7 @@ static void test_fingerprints(void) {
 int main(void) {
     test_song_links();
     test_songs();
+    test_song_lists();
     test_fingerprints();
     test_text_matching();
     test_settings_group();
